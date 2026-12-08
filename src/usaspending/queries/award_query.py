@@ -40,4 +40,4 @@ class AwardQuery(SingleResourceBase):
         # Create model instance using factory
         from ..models.award_factory import create_award
 
-        return create_award(response, client=self._client)
+        return create_award(response, client=self._client)._mark_loaded()

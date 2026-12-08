@@ -115,6 +115,26 @@ class TestRecipientQueryExecution:
         last_request = mock_usa_client.get_last_request(endpoint)
         assert last_request["params"] == {"year": "2024"}
 
+    def test_found_recipient_is_complete(
+        self,
+        recipient_query: RecipientQuery,
+        mock_usa_client: MockUSASpendingClient,
+        load_fixture: Callable[[str], dict[str, Any]],
+    ) -> None:
+        """A year-scoped lookup never re-fetches, which would drop the year."""
+        recipient_id = "abc123-R"
+        endpoint = f"/recipient/{recipient_id}/"
+        data = load_fixture("recipient_university.json")
+        data["parent_id"] = None
+        del data["total_face_value_loan_amount"]
+        mock_usa_client.set_response(endpoint, data)
+
+        recipient = recipient_query.find_by_id(recipient_id, year=2024)
+
+        assert recipient.parent is None
+        assert recipient.total_face_value_loan_amount is None
+        assert mock_usa_client.get_request_count(endpoint) == 1
+
     def test_find_by_id_without_year_has_no_params(
         self,
         recipient_query: RecipientQuery,
@@ -145,3 +165,59 @@ class TestRecipientQueryExecution:
 
         last_request = mock_usa_client.get_last_request(endpoint)
         assert last_request["params"] == {"year": "latest"}
+
+
+class TestRecipientYearScope:
+    """Parent links of a year-scoped recipient load for that same year."""
+
+    @pytest.fixture
+    def parent_id(self, load_fixture: Callable[[str], dict[str, Any]]) -> str:
+        """The parent id the recorded recipient links to."""
+        return load_fixture("recipient_university.json")["parent_id"]
+
+    @pytest.mark.parametrize("link", ["parent", "parents"])
+    @pytest.mark.parametrize(
+        ("year", "expected_params"),
+        [(2024, {"year": "2024"}), (None, None)],
+    )
+    def test_parent_loads_in_the_childs_year(
+        self,
+        mock_usa_client: MockUSASpendingClient,
+        load_fixture: Callable[[str], dict[str, Any]],
+        parent_id: str,
+        link: str,
+        year: int | None,
+        expected_params: dict[str, str] | None,
+    ) -> None:
+        """A parent stub requests the year its child was fetched with, or none."""
+        child_id = "abc123-C"
+        set_recipient_fixture(mock_usa_client, load_fixture, child_id)
+        parent_endpoint = set_recipient_fixture(mock_usa_client, load_fixture, parent_id)
+        recipient = RecipientQuery(mock_usa_client).find_by_id(child_id, year=year)
+
+        parent = recipient.parent if link == "parent" else recipient.parents[0]
+        assert parent.recipient_id == parent_id
+        assert parent.total_transaction_amount is not None
+
+        assert mock_usa_client.get_request_count(parent_endpoint) == 1
+        assert mock_usa_client.get_last_request(parent_endpoint)["params"] == expected_params
+
+    def test_year_survives_reattach(
+        self,
+        mock_usa_client: MockUSASpendingClient,
+        load_fixture: Callable[[str], dict[str, Any]],
+        parent_id: str,
+    ) -> None:
+        """A recipient moved to a new session still scopes its parents by year."""
+        child_id = "abc123-C"
+        set_recipient_fixture(mock_usa_client, load_fixture, child_id)
+        recipient = RecipientQuery(mock_usa_client).find_by_id(child_id, year=2024)
+        replacement = MockUSASpendingClient()
+        parent_endpoint = set_recipient_fixture(replacement, load_fixture, parent_id)
+        mock_usa_client.close()
+
+        recipient.reattach(replacement)
+
+        assert recipient.parent.total_transactions is not None
+        assert replacement.get_last_request(parent_endpoint)["params"] == {"year": "2024"}
+        replacement.close()

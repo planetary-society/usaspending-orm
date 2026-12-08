@@ -67,6 +67,6 @@ class RecipientSpending(SpendingFields, Recipient):
         Returns:
             str: String containing recipient name and formatted amount.
         """
-        name = self.name or "Unknown Recipient"
+        name = self._local_name() or "Unknown Recipient"
         formatted_amount = round_to_millions(self.amount)
         return f"<RecipientSpending {name}: {formatted_amount}>"

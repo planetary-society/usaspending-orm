@@ -52,39 +52,11 @@ def _award_detail_endpoint(award_id: str) -> str:
     return MockUSASpendingClient.Endpoints.AWARD_DETAIL.format(award_id=award_id)
 
 
-class TestLoanCfdaNumberOverride:
-    """Loan.cfda_number deliberately overrides Grant's multi-tier resolution.
-
-    Grant resolves primary_cfda_info -> cfda_info[0] -> cfda_number, while Loan
-    reads the flat cfda_number field directly. Phase 3 removes Loan's redundant
-    overrides, and deleting this one would silently change which value loans
-    report, so the divergence is pinned here.
-    """
-
-    @pytest.fixture
-    def conflicting_data(self, loan_fixture_data):
-        """A real loan record extended so the two resolutions disagree.
-
-        The live fixture carries neither field, so the conflict has to be
-        synthesized, but it is layered onto the real record rather than a stub
-        so the surrounding shape (including ``category: "loans"``) is genuine.
-        """
-        return {
-            **loan_fixture_data,
-            "primary_cfda_info": {"cfda_number": "99.999"},
-            "cfda_number": "10.001",
-        }
-
-    def test_loan_reads_flat_cfda_number(self, mock_usa_client, conflicting_data):
-        loan = Loan(conflicting_data, mock_usa_client)
-
-        assert loan.cfda_number == "10.001"
-
-    def test_grant_prefers_nested_primary_cfda_info(self, mock_usa_client, conflicting_data):
-        """The contrasting Grant behavior, to show the two genuinely differ."""
-        grant = Grant(conflicting_data, mock_usa_client)
-
-        assert grant.cfda_number == "99.999"
+@pytest.mark.parametrize("model", [Grant, Loan])
+def test_assistance_prefers_primary_cfda_info(model, mock_usa_client):
+    data = {"primary_cfda_info": {"cfda_number": "99.999"}, "cfda_number": "10.001"}
+    mock_usa_client.forbid_requests()
+    assert model(data, mock_usa_client).cfda_number == "99.999"
 
 
 class TestAwardSubtypeUpgradeOnLazyLoad:
@@ -124,11 +96,13 @@ class TestAwardSubtypeUpgradeOnLazyLoad:
         assert award.piid == contract_fixture_data["piid"]
 
     def test_subaward_parent_award_upgrades(self, mocked_detail, contract_fixture_data, award_id):
-        """SubAward.parent_award builds a bare Award with no finder involved."""
+        """A valid procurement reference exposes its PIID before fetching detail."""
         subaward = SubAward({"prime_award_generated_internal_id": award_id}, mocked_detail)
 
         parent = subaward.parent_award
-        assert type(parent) is Award
+        assert type(parent) is Contract
+        assert parent.piid == contract_fixture_data["piid"]
+        assert mocked_detail.get_request_count() == 0
 
         parent.fetch_all_details()
 

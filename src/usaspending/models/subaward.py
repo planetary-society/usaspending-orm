@@ -148,10 +148,9 @@ class SubAward(ClientAwareModel):
             Optional[Award]: The prime award object, or None.
         """
         if self.prime_award_generated_internal_id:
-            return Award(
-                {"generated_unique_award_id": self.prime_award_generated_internal_id},
-                client=self._client,
-            )
+            from .award_factory import create_award
+
+            return create_award(self.prime_award_generated_internal_id, self._client_ref)
         else:
             return None
 

@@ -8,6 +8,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Award detail loads once per instance. Contract PIIDs, assistance identifiers,
+  and fields supplied by IDV child rows can be read locally. Embedded award
+  relationships reflect loaded detail and can be read after the client closes.
+- Loan `award_amount` reports face value. Loan CFDA numbers and procurement
+  classifications also resolve from nested detail fields. Projected Treasury
+  codes no longer appear as agency abbreviations. `Agency.has_agency_page`
+  returns `None` when page availability is unknown.
+
 - Award-type docstrings and the award search guide now list the F001 through
   F010 assistance codes alongside the two-digit codes, and warn that agencies
   began moving to the F-codes in FY2026. The filters already included both

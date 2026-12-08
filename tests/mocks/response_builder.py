@@ -126,6 +126,19 @@ class ResponseBuilder:
         return ResponseBuilder.paginated_response(transactions, page, has_next)
 
     @staticmethod
+    def agency_list_response(*rows: dict[str, Any]) -> dict[str, Any]:
+        """Build a ``/bulk_download/list_agencies/`` response.
+
+        Args:
+            *rows: CFO agency rows, each with ``toptier_agency_id`` and
+                ``toptier_code``.
+
+        Returns:
+            The response dict, with no other agencies.
+        """
+        return {"agencies": {"cfo_agencies": list(rows), "other_agencies": []}}
+
+    @staticmethod
     def error_response(
         status_code: int, detail: str | None = None, error: str | None = None
     ) -> dict[str, Any]:

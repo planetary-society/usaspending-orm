@@ -62,9 +62,8 @@ class RecipientQuery(SingleResourceBase):
         if not recipient_id:
             raise ValidationError("recipient_id is required")
 
-        params = None
-        if year is not None:
-            params = {"year": self._validate_year(year)}
+        validated_year = None if year is None else self._validate_year(year)
+        params = None if validated_year is None else {"year": validated_year}
 
         # Make API request
         response = self._get_resource(recipient_id, params=params)
@@ -72,7 +71,8 @@ class RecipientQuery(SingleResourceBase):
         # Create model instance
         from ..models.recipient import Recipient
 
-        return Recipient(response, client=self._client)
+        # Parent links built from this record then load for the same year.
+        return Recipient(response, client=self._client, year=validated_year)._mark_loaded()
 
     def _validate_year(self, year: int | str) -> str:
         """

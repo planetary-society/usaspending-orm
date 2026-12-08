@@ -882,7 +882,7 @@
       "validate_init_data": "validate_init_data(data_or_id, model_name, id_field=None, allow_string_id=False)"
     },
     "Location": {
-      "__init__": "__init__(self, data)",
+      "__init__": "__init__(self, data, fill=None)",
       "address_line1": "address_line1 (property)",
       "address_line2": "address_line2 (property)",
       "address_line3": "address_line3 (property)",
@@ -929,7 +929,7 @@
       "zip_code": "zip_code (attribute)"
     },
     "PeriodOfPerformance": {
-      "__init__": "__init__(self, data)",
+      "__init__": "__init__(self, data, fill=None)",
       "end_date": "end_date (property)",
       "get_value": "get_value(self, keys, default=None)",
       "last_modified_date": "last_modified_date (property)",
@@ -961,7 +961,7 @@
       "wait_if_needed": "wait_if_needed(self)"
     },
     "Recipient": {
-      "__init__": "__init__(self, data_or_id, client)",
+      "__init__": "__init__(self, data_or_id, client, year=None)",
       "alternate_names": "alternate_names (property)",
       "business_categories": "business_categories (property)",
       "business_types": "business_types (property)",
@@ -1313,6 +1313,7 @@
     "SubTierAgency": {
       "__init__": "__init__(self, data, client=None)",
       "abbreviation": "abbreviation (property)",
+      "agency_id": "agency_id (property)",
       "code": "code (property)",
       "get_value": "get_value(self, keys, default=None)",
       "name": "name (property)",

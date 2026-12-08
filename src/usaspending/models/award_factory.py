@@ -6,13 +6,14 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from ..exceptions import ValidationError
+from .award_identifier import parse_award_identifier
 from .award_types import category_for_singular, get_award_group
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from ..client import USASpendingClient
     from .award import Award
+    from .base_model import _ModelClient
 
 
 @lru_cache(maxsize=1)
@@ -55,34 +56,46 @@ def model_for_name(model_name: str | None) -> type[Award]:
     return _model_classes().get(model_name, Award)
 
 
-def create_award(data_or_id: dict[str, Any] | str, client: USASpendingClient) -> Award:
-    """Create the appropriate Award subclass based on the award data.
+def _award_class(data: dict[str, Any] | str) -> type[Award]:
+    """Choose the model from API type information or an unambiguous procurement ID.
 
     Args:
-        data_or_id: Award data dictionary or unique award ID string.
-        client: USASpendingClient instance.
+        data: An API record or a generated unique award identifier.
 
     Returns:
-        Award: Appropriate Award subclass instance (Contract, Grant, IDV, Loan, or base Award).
+        type[Award]: The most specific award model the input supports.
+    """
+    award_id = data
+    if isinstance(data, dict):
+        group = get_award_group(data.get("category", "")) or get_award_group(
+            data.get("type") or data.get("award_type") or ""
+        )
+        category = category_for_singular(group)
+        if category:
+            return model_for_name(category.model_name)
+        award_id = data.get("generated_unique_award_id") or data.get("generated_internal_id")
+
+    if isinstance(award_id, str) and parse_award_identifier(award_id):
+        if award_id.startswith("CONT_AWD_"):
+            return model_for_name("Contract")
+        if award_id.startswith("CONT_IDV_"):
+            return model_for_name("IDV")
+    return model_for_name(None)
+
+
+def create_award(data_or_id: dict[str, Any] | str, client: _ModelClient) -> Award:
+    """Build the most specific award model supported by the supplied data.
+
+    Args:
+        data_or_id: An API record or a generated unique award identifier.
+        client: The session used for subsequent detail and relationship requests.
+
+    Returns:
+        An award whose subtype reflects the known category, type or identifier.
 
     Raises:
-        ValidationError: If input is neither a dictionary nor a string.
+        ValidationError: If the input is neither a dictionary nor an identifier.
     """
-    # Import here to avoid circular imports
-    from .award import Award
-
-    # If it's just an ID, create base Award and let lazy loading determine type
-    if isinstance(data_or_id, str):
-        return Award(data_or_id, client)
-
-    if not isinstance(data_or_id, dict):
+    if not isinstance(data_or_id, (dict, str)):
         raise ValidationError("Award factory expects a dict or an award_id string")
-
-    # Try category field first, then type code
-    group = get_award_group(data_or_id.get("category", ""))
-    if not group:
-        group = get_award_group(data_or_id.get("type") or data_or_id.get("award_type") or "")
-
-    category = category_for_singular(group)
-    cls = model_for_name(category.model_name) if category else Award
-    return cls(data_or_id, client)
+    return _award_class(data_or_id)(data_or_id, client)

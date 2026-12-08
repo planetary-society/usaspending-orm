@@ -2,13 +2,19 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from typing import TYPE_CHECKING, Any, ClassVar
+from functools import cached_property
+from typing import TYPE_CHECKING, Any, Callable, Optional, Union
 from weakref import ref
 
 if TYPE_CHECKING:
     from ..client import USASpendingClient
 
 from ..exceptions import DetachedInstanceError, ValidationError
+
+_ModelClient = Union["USASpendingClient", ref["USASpendingClient"]]
+
+#: Returns the complete payload for a partial model, or None if there is none.
+_Fill = Callable[[], Optional[dict[str, Any]]]
 
 
 class BaseModel:
@@ -117,6 +123,58 @@ class BaseModel:
         return default
 
 
+class PartialModel(BaseModel):
+    """A value model that may hold only part of its record and can complete itself.
+
+    An award search row carries a few of an award's dates or location fields.
+    A model built from one holds a ``fill`` callable that returns the complete
+    payload. The first read of a field that is absent or null calls it once and
+    merges the result over the partial data, so values the partial payload
+    supplied cost nothing and the rest come from the full record.
+    """
+
+    def __init__(self, data: dict[str, Any], fill: _Fill | None = None):
+        """Initialize the model.
+
+        Args:
+            data: The payload held so far.
+            fill: Returns the complete payload. None when ``data`` is complete.
+        """
+        super().__init__(data)
+        self._fill = fill
+
+    def get_value(self, keys: Iterable[str] | str, default: Any = None) -> Any:
+        """Return the first non-None value, completing the payload once if needed.
+
+        Args:
+            keys: A string key, or an iterable of keys tried in order.
+            default: The value to return if no key has a value.
+
+        Returns:
+            Any: The value found for the first matching key, or the default value.
+
+        Raises:
+            Exception: Whatever ``fill`` raises; the next read then tries again.
+        """
+        value = super().get_value(keys)
+        if value is None and self._fill is not None:
+            complete = self._fill()
+            self._fill = None
+            if complete:
+                # A new dict: the partial payload may be shared with its source.
+                self._data = {**self._data, **complete}
+            value = super().get_value(keys)
+        return default if value is None else value
+
+    def _local(self) -> PartialModel:
+        """Return a view of the data held so far that never fills.
+
+        Returns:
+            PartialModel: A copy of this model without a ``fill`` callable.
+        """
+        return type(self)(self._data)
+
+
 class ClientAwareModel(BaseModel):
     """Base class for all models that need API client access.
 
@@ -125,19 +183,7 @@ class ClientAwareModel(BaseModel):
     creating circular references.
     """
 
-    #: Names of caches of models to discard on a non-recursive :meth:`reattach`,
-    #: whose models would otherwise go on serving the outgoing client. A recursive
-    #: reattach rebinds them in place and keeps the cache instead, so an entry must
-    #: hold models the walk can reach: a model, or a dict/list/tuple/set of them.
-    #:
-    #: Agency and FederalAccount override it for their filter-tree levels, Funding
-    #: and AwardAccount for their cached relationships. That is past the couple this
-    #: tuple was meant for, so the next cache added should instead replace it with a
-    #: descriptor that checks staleness when read, retiring the tuple and the
-    #: non-recursive branch of :meth:`reattach` together, for under a microsecond.
-    _REATTACH_INVALIDATES: ClassVar[tuple[str, ...]] = ()
-
-    def __init__(self, data: dict[str, Any], client: USASpendingClient):
+    def __init__(self, data: dict[str, Any], client: _ModelClient):
         """Initialize the client-aware model.
 
         Args:
@@ -149,7 +195,8 @@ class ClientAwareModel(BaseModel):
                 f"{self.__class__.__name__} requires a USASpendingClient instance."
             )
         super().__init__(data)
-        self._client_ref = ref(client)  # Weak reference prevents circular refs
+        # Embedded records inherit this reference even after its session has ended.
+        self._client_ref = client if isinstance(client, ref) else ref(client)
 
     @property
     def _client(self) -> USASpendingClient:
@@ -222,11 +269,13 @@ class ClientAwareModel(BaseModel):
             automatically use the reattached client. Where such a property is served
             from a cache of already-built models, a recursive reattach rebinds those
             models in place, so the cache survives and its level is not fetched
-            again. A non-recursive one cannot rebind them, so it discards the caches
-            named in :attr:`_REATTACH_INVALIDATES` and the next read rebuilds them.
-            Note the limit of that: a model the caller had already taken out of such
-            a cache stays bound to the old client either way, so ``recursive=True``
-            repairs the graph while the default only keeps this model working.
+            again. A non-recursive one cannot rebind them, so it discards every
+            cached property holding a client-aware model (see
+            :meth:`_discard_cached_models`) and the next read rebuilds it with the
+            new client. Note the limit of that: a model the caller had already taken
+            out of such a cache stays bound to the old client either way, so
+            ``recursive=True`` repairs the graph while the default only keeps this
+            model working.
 
         Raises:
             DetachedInstanceError: If the provided client is closed.
@@ -242,9 +291,7 @@ class ClientAwareModel(BaseModel):
         self._client_ref = ref(client)
 
         if not recursive:
-            # cached_property stores into the instance __dict__, so popping clears it.
-            for name in self._REATTACH_INVALIDATES:
-                self.__dict__.pop(name, None)
+            self._discard_cached_models()
             return
 
         # Initialize visited set for cycle detection
@@ -265,6 +312,25 @@ class ClientAwareModel(BaseModel):
                 continue
             for nested in _iter_client_aware_models(attr_value):
                 nested.reattach(client, recursive=True, _visited=_visited)
+
+    def _discard_cached_models(self) -> None:
+        """Clear each cached property that holds a client-aware model.
+
+        Those models would otherwise go on serving the outgoing client. The test is
+        the one the recursive walk uses, so the caches a non-recursive reattach
+        discards are exactly those a recursive one rebinds. A cache of plain values,
+        or of models that hold no client (such as a location), is kept. Only a
+        ``cached_property`` is cleared, since its next read rebuilds it; an ordinary
+        attribute holding a model has nothing to rebuild it.
+        """
+        cls = type(self)
+        # cached_property stores into the instance __dict__, so popping clears it.
+        # The snapshot guards against another thread filling a cache meanwhile.
+        for name, value in list(self.__dict__.items()):
+            if not isinstance(getattr(cls, name, None), cached_property):
+                continue
+            if any(True for _ in _iter_client_aware_models(value)):
+                self.__dict__.pop(name, None)
 
 
 def _iter_client_aware_models(value: Any) -> Iterator[ClientAwareModel]:

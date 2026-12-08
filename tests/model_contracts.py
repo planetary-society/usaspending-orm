@@ -78,8 +78,14 @@ class FieldContract(NamedTuple):
 AWARD_FIELDS: tuple[FieldContract, ...] = (
     FieldContract(
         "award_amount",
-        ("Award Amount", "Loan Amount", "total_obligation", "total_funding"),
+        ("total_obligation", "Award Amount", "Loan Amount", "total_funding"),
         expected_money,
+    ),
+    FieldContract(
+        "award_amount",
+        ("total_loan_value", "Loan Value", "Loan Amount"),
+        expected_money,
+        owner=Loan,
     ),
     FieldContract("base_and_all_options", ("base_and_all_options",), expected_money),
     FieldContract("base_exercised_options", ("base_exercised_options",), expected_money),
@@ -103,16 +109,16 @@ AWARD_FIELDS: tuple[FieldContract, ...] = (
     FieldContract("total_account_obligation", ("total_account_obligation",), expected_money),
     FieldContract("total_account_outlay", ("total_account_outlay",), expected_money),
     FieldContract("total_funding", ("total_funding",), expected_money),
-    FieldContract("total_loan_value", ("Loan Value", "total_loan_value"), expected_money),
+    FieldContract(
+        "total_loan_value", ("total_loan_value", "Loan Value", "Loan Amount"), expected_money
+    ),
     FieldContract("total_obligation", ("total_obligation", "Award Amount"), expected_money),
     FieldContract("total_outlay", ("total_outlay", "Total Outlays"), expected_money),
     FieldContract("total_subaward_amount", ("total_subaward_amount",), expected_money),
-    # Loan overrides the property it inherits to prefer the flat search spelling,
-    # which Grant does not read. Listed as two entries rather than one merged
-    # chain, which would hide the difference on a row carrying "Subsidy Cost".
+    # Loan search results also expose a flat subsidy-cost column.
     FieldContract("total_subsidy_cost", ("total_subsidy_cost",), expected_money, owner=Grant),
     FieldContract(
-        "total_subsidy_cost", ("Subsidy Cost", "total_subsidy_cost"), expected_money, owner=Loan
+        "total_subsidy_cost", ("total_subsidy_cost", "Subsidy Cost"), expected_money, owner=Loan
     ),
 )
 
@@ -289,7 +295,7 @@ def compare_fields(
     name: str,
     obj: object,
     fields: tuple[FieldContract, ...],
-    keys_present_only: bool = False,
+    values_present_only: bool = False,
 ) -> set[str]:
     """Assert every contracted property matches the payload the model holds.
 
@@ -297,10 +303,11 @@ def compare_fields(
         name: Label used in the failure message.
         obj: The model to read. Its ``raw`` is both sides of the comparison.
         fields: The table describing the properties to check.
-        keys_present_only: Skip entries no key of which the payload carries. Set
-            for a search result, where reading such a property would send the
-            model to the network for a detail response and the comparison would
-            then be against a merged payload rather than against one response.
+        values_present_only: Skip entries for which the payload carries no
+            value, absent or null. Set for a search result, where reading such a
+            property sends the model to the network for a detail response and
+            the comparison would then be against a merged payload rather than
+            against one response.
 
     Returns:
         set[str]: The properties whose expected value was not None, i.e. those a
@@ -317,10 +324,9 @@ def compare_fields(
     mismatches: dict[str, Any] = {}
 
     for field in _fields_for(obj, fields):
-        if keys_present_only and not any(key in raw for key in field.keys):
-            continue
-
         value = raw_value(raw, field.keys)
+        if values_present_only and value is None:
+            continue
         if value is None:
             expected: Any = field.default
         else:

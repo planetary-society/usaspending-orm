@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import Mock
 
 import pytest
 
 from tests.utils import assert_decimal_equal
-from usaspending.exceptions import ValidationError
+from usaspending.exceptions import DetachedInstanceError, ValidationError
 from usaspending.models.location import Location
 from usaspending.models.recipient import Recipient
 from usaspending.utils.textcase import titlecase_name
@@ -316,12 +317,9 @@ class TestRecipientProperties:
         assert recipient_data["recipient_id"] in repr_str
 
     def test_repr_with_no_name(self, mock_usa_client):
-        """Test repr when name is None."""
-        # Create recipient with minimal data
+        """A recipient without a name reprs from local data, with no fetch."""
         recipient = Recipient({"recipient_id": "test-123"}, mock_usa_client)
-
-        # Mock endpoint to return no name
-        mock_usa_client.set_response("/recipient/test-123/", {"recipient_id": "test-123"})
+        mock_usa_client.forbid_requests()
 
         repr_str = repr(recipient)
         assert "?" in repr_str
@@ -540,8 +538,8 @@ class TestRecipientLazyLoading:
         # Check that other fields were loaded too
         assert recipient._data["duns"] == recipient_data["duns"]
 
-    def test_lazy_load_handles_fetch_failure(self, mock_usa_client):
-        """Test graceful handling when fetch fails."""
+    def test_lazy_load_handles_fetch_failure(self, mock_usa_client, caplog):
+        """A 404 is an answer that the recipient is absent: None, no ERROR log."""
         recipient_id = "bad-recipient-id"
 
         # Set up error response
@@ -553,8 +551,10 @@ class TestRecipientLazyLoading:
         recipient = Recipient({"recipient_id": recipient_id}, mock_usa_client)
 
         # Access should handle error gracefully
-        name = recipient.name
+        with caplog.at_level(logging.DEBUG, logger="usaspending"):
+            name = recipient.name
         assert name is None
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
         # Should have tried to fetch
         assert mock_usa_client.get_request_count(f"/recipient/{recipient_id}/") == 1
@@ -563,6 +563,33 @@ class TestRecipientLazyLoading:
         name2 = recipient.name
         assert name2 is None
         assert mock_usa_client.get_request_count(f"/recipient/{recipient_id}/") == 1
+
+    def test_lazy_read_without_id_is_quiet(self, mock_usa_client, caplog):
+        """A recipient without an id, as a redacted one, reads None without a fetch.
+
+        Lacking an id is an expected state for a recipient built from an award or
+        search row, so it must not log at ERROR (or WARNING) level.
+        """
+        recipient = Recipient({"Recipient Name": "REDACTED DUE TO PII"}, mock_usa_client)
+        mock_usa_client.forbid_requests()
+
+        with caplog.at_level(logging.DEBUG, logger="usaspending"):
+            assert recipient.uei is None
+            assert recipient.duns is None
+
+        assert recipient.recipient_id is None
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+        assert mock_usa_client.get_request_count() == 0
+
+    def test_lazy_load_on_closed_client_raises(self, mock_usa_client):
+        """A closed client session propagates rather than reading as an absent record."""
+        recipient = Recipient({"recipient_id": "abc123-C"}, mock_usa_client)
+        mock_usa_client._closed = True
+
+        with pytest.raises(DetachedInstanceError):
+            _ = recipient.uei
+
+        assert recipient._details_fetched is False
 
     def test_no_lazy_load_for_existing_fields(self, mock_usa_client, recipient_data):
         """Test no API call when field already exists."""
@@ -716,7 +743,7 @@ class TestCircularReferenceProtection:
         """Test that circular parent references don't cause infinite loops."""
         call_count = 0
 
-        def mock_make_request(method, endpoint):
+        def mock_make_request(method, endpoint, params=None):
             nonlocal call_count
             call_count += 1
 

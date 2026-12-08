@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from ..logging_config import USASpendingLogger
 from ..utils.dates import to_date
@@ -22,9 +22,9 @@ from .def_code import DefCode
 from .lazy_record import LazyRecord
 
 if TYPE_CHECKING:
-    from ..client import USASpendingClient
     from ..queries.awards_search import AwardsSearch
     from ..queries.federal_accounts_query import FederalAccountsQuery
+    from .base_model import _ModelClient
     from .federal_account import FederalAccount
     from .subtier_agency import SubTierAgency
 
@@ -38,9 +38,31 @@ class Agency(LazyRecord):
     For subtier agency information, use the SubTierAgency model separately.
     """
 
-    _REATTACH_INVALIDATES: ClassVar[tuple[str, ...]] = ("_federal_accounts_level",)
+    @classmethod
+    def _from_row(cls, row: dict[str, Any], side: str, client: _ModelClient) -> Agency:
+        """Build the toptier agency a funding or account row names for one side.
 
-    def __init__(self, data: dict[str, Any], client: USASpendingClient):
+        Copies only the columns the row has, so a column it lacks still lazy-loads.
+        The row's ``{side}_agency_id`` is the subtier's ID, so it is not copied
+        and the Agency loads its own.
+
+        Args:
+            row: A funding or award account row.
+            side: The column prefix, ``"funding"`` or ``"awarding"``.
+            client: The client the new model should hold.
+
+        Returns:
+            Agency: The agency the row names.
+        """
+        columns = {
+            "toptier_agency_id": f"{side}_toptier_agency_id",
+            "name": f"{side}_agency_name",
+            "abbreviation": f"{side}_agency_abbreviation",
+            "slug": f"{side}_agency_slug",
+        }
+        return cls({field: row[col] for field, col in columns.items() if col in row}, client)
+
+    def __init__(self, data: dict[str, Any], client: _ModelClient):
         """Initialize Agency instance.
 
         Args:
@@ -126,7 +148,7 @@ class Agency(LazyRecord):
         # Get toptier code
         toptier_code = self.code
         if not toptier_code:
-            logger.error("Cannot fetch agency award summaries without agency code.")
+            logger.debug("Cannot fetch agency award summaries without agency code.")
             return None
 
         try:
@@ -143,7 +165,7 @@ class Agency(LazyRecord):
         except Exception as e:
             if not self._is_absent_record(e):
                 raise
-            logger.error(f"Could not fetch award summary for {toptier_code}: {e}")
+            logger.debug(f"Could not fetch award summary for {toptier_code}: {e}")
             return {}
 
     # Properties from full agency API endpoint
@@ -210,19 +232,27 @@ class Agency(LazyRecord):
 
     @property
     def id(self) -> int | None:
-        """Internal identifier from USASpending.gov.
+        """Alias for agency_id property.
 
         Returns:
-            Optional[int]: The internal agency identifier, or None.
+            Optional[int]: The toptier agency's internal ID, or None.
         """
         return self.agency_id
 
     @property
     def agency_id(self) -> int | None:
-        """Internal identifier from USASpending.gov.
+        """USAspending's internal ID for this toptier agency.
+
+        The value ``GET /api/v2/agency/{toptier_code}/`` reports as
+        ``agency_id``, whichever response built this Agency. Award search rows
+        report it as ``awarding_agency_id``. An award detail's
+        ``awarding_agency.id``, and the ``*_agency_id`` of funding, account and
+        IDV child rows, identify the award's subtier agency instead; read those
+        from ``award.awarding_subtier_agency.agency_id`` or the row itself. An
+        Agency built from those responses loads this value from its own record.
 
         Returns:
-            Optional[int]: The internal agency identifier used by the API, or None.
+            Optional[int]: The toptier agency's internal ID, or None.
         """
         agency_id = self._lazy_get("agency_id", "id")
         return to_int(agency_id)
@@ -323,14 +353,17 @@ class Agency(LazyRecord):
     # so they cannot be lazy-loaded.
 
     @property
-    def has_agency_page(self) -> bool:
+    def has_agency_page(self) -> bool | None:
         """Whether this agency has a dedicated page on USASpending.gov.
 
         Returns:
-            bool: True if the agency has a dedicated profile page on USASpending.gov,
-            False otherwise.
+            Optional[bool]: The reported flag; otherwise True when a page slug is
+            supplied, or None when page availability is unknown.
         """
-        return bool(self.get_value(["has_agency_page"], default=False))
+        flag = self.get_value("has_agency_page")
+        if flag is not None:
+            return bool(flag)
+        return True if self.slug else None
 
     @property
     def office_agency_name(self) -> str | None:
@@ -443,7 +476,7 @@ class Agency(LazyRecord):
         # Get toptier code
         toptier_code = self.code
         if not toptier_code:
-            logger.error("Cannot fetch sub-agencies without agency code.")
+            logger.debug("Cannot fetch sub-agencies without agency code.")
             return []
 
         try:
@@ -664,6 +697,7 @@ class Agency(LazyRecord):
             str: A string representation showing the agency code and name
             in the format "<Agency CODE: NAME>".
         """
-        name = self.name or "?"
-        code = self.code or "?"
+        # Local reads only: `name` can load the record, `code` the crosswalk.
+        name = self.get_value("name") or "?"
+        code = self.get_value(("toptier_code", "code")) or "?"
         return f"<Agency {code}: {name}>"

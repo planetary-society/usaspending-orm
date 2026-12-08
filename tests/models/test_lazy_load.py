@@ -96,22 +96,14 @@ class TestLazyRecord:
         # Details should have been fetched
         assert test_lazy_record._details_fetched is True
 
-    def test_lazy_get_uses_get_value_after_details_fetched(self, test_lazy_record):
-        """Test _lazy_get uses get_value when _details_fetched is True."""
-        # First trigger details fetch
+    def test_lazy_get_after_details_fetched_reads_locally(self, test_lazy_record):
+        """Once detail has loaded, reads never fetch again, even for absent keys."""
         test_lazy_record._lazy_get("detail_field")
+        test_lazy_record._ensure_details = Mock()
 
-        # Spy on get_value
-        test_lazy_record.get_value = Mock(return_value="mocked_value")
-
-        # Call _lazy_get again
-        result = test_lazy_record._lazy_get("any_field", default="any_default")
-
-        # Should use get_value with the provided default
-        # A tuple, not a list: _lazy_get passes its *keys through untouched, since
-        # get_value takes any iterable of keys.
-        test_lazy_record.get_value.assert_called_once_with(("any_field",), default="any_default")
-        assert result == "mocked_value"
+        assert test_lazy_record._lazy_get("detail_field") == "detail_value"
+        assert test_lazy_record._lazy_get("any_field", default="any_default") == "any_default"
+        test_lazy_record._ensure_details.assert_not_called()
 
     def test_lazy_get_with_multiple_keys(self, test_lazy_record):
         """Test _lazy_get works with multiple keys."""
@@ -187,7 +179,8 @@ class TestLazyRecord:
 
         When a key exists in _data but its value is None, this represents a
         legitimately null value from the API -- not missing data. The fetch
-        should only be triggered when the key itself is absent.
+        should only be triggered when the key itself is absent. This is the
+        default policy; Award opts out with ``_PARTIAL_NULLS_LOAD``.
         """
         # Add None value to data
         test_lazy_record._data["none_value"] = None
@@ -237,6 +230,47 @@ class TestLazyRecord:
         model._ensure_details.assert_not_called()
         assert model._details_fetched is False
         assert result == "default"
+
+
+class TestPartialNullPolicy:
+    """The class-level policy for nulls held before detail loads."""
+
+    @staticmethod
+    def _record_class(partial_nulls_load: bool, detail: dict) -> type[LazyRecord]:
+        class Record(LazyRecord):
+            _PARTIAL_NULLS_LOAD = partial_nulls_load
+
+            def _fetch_details(self):
+                return detail
+
+        return Record
+
+    def test_partial_null_loads_once_when_policy_says_so(self, mock_usa_client):
+        record_class = self._record_class(True, {"field": None})
+        record = record_class({"field": None}, mock_usa_client)
+        record._fetch_details = Mock(wraps=record._fetch_details)
+
+        assert record._lazy_get("field") is None
+        assert record._lazy_get("field") is None
+        record._fetch_details.assert_called_once()
+
+    def test_detail_null_beats_a_partial_alias(self, mock_usa_client):
+        record_class = self._record_class(False, {"field": None})
+        record = record_class({"Field Alias": "partial"}, mock_usa_client)
+
+        assert record._lazy_get("Field Alias", "field") == "partial"
+        record._ensure_details()
+        assert record._lazy_get("Field Alias", "field") is None
+
+    def test_mark_loaded_record_never_fetches(self, mock_usa_client):
+        record_class = self._record_class(True, {"field": "fetched"})
+        record = record_class({"field": None}, mock_usa_client)
+        record._fetch_details = Mock()
+
+        assert record._mark_loaded() is record
+        assert record._lazy_get("field") is None
+        assert record._lazy_get("absent", default="none") == "none"
+        record._fetch_details.assert_not_called()
 
 
 class TestFailedFetchIsRetried:

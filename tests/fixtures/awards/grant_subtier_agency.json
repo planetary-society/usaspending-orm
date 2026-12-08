@@ -1,0 +1,197 @@
+{
+  "id": 103702939,
+  "generated_unique_award_id": "ASST_NON_UM1NS118922_075",
+  "fain": "UM1NS118922",
+  "uri": "UM1NS118922-570403847",
+  "category": "grant",
+  "type": "05",
+  "type_description": "COOPERATIVE AGREEMENT (B)",
+  "description": "TRANSITION FROM ACUTE TO CHRONIC PAIN AFTER THORACIC SURGERY",
+  "subaward_count": 11,
+  "total_subaward_amount": 4797077.61,
+  "total_subsidy_cost": 0.0,
+  "total_loan_value": 0.0,
+  "total_obligation": 11040608.0,
+  "date_signed": "2020-07-23",
+  "base_and_all_options": null,
+  "base_exercised_options": null,
+  "non_federal_funding": 0.0,
+  "total_funding": 11040608.0,
+  "total_account_outlay": 10217741.23,
+  "total_account_obligation": 11040608.0,
+  "account_outlays_by_defc": [
+    {
+      "code": "Q",
+      "amount": 10217741.23
+    }
+  ],
+  "account_obligations_by_defc": [
+    {
+      "code": "Q",
+      "amount": 11040608.0
+    }
+  ],
+  "record_type": 2,
+  "cfda_info": [
+    {
+      "applicant_eligibility": "Awards can be made to domestic, public or private, for-profit or nonprofit organization, university, college, hospital, laboratory, or other institution, including State and local units of government, and individuals.  Some initiatives will accept applications from foreign organizations.  Additional details on eligibility are specified in each Funding Opportunity Announcement.",
+      "beneficiary_eligibility": "Beneficiary eligibility is the same as applicant eligibility.\nInstitutions as described above.",
+      "cfda_federal_agency": "NATIONAL INSTITUTES OF HEALTH, HEALTH AND HUMAN SERVICES, DEPARTMENT OF",
+      "cfda_number": "93.310",
+      "cfda_objectives": "This listing covers multiple offices in the NIH Office of the Director that offer assistance awards or supplements to assistance awards.",
+      "cfda_obligations": "(Grant) FY 25$437,322,135.00; FY 26$309,456,719.00; FY 27 est $0.00; - (Cooperative Agreement) FY 25$622,987,502.00; FY 26$609,004,914.00; FY 27 est $0.00; - ",
+      "cfda_popular_name": "NIH-wide Research Support",
+      "cfda_title": "Trans-NIH Research Support",
+      "cfda_website": "",
+      "federal_action_obligation_amount": 9223960.0,
+      "non_federal_funding_amount": 0.0,
+      "sam_website": "https://sam.gov/fal/5bc751eec86d4c8b8bb15f59f4c6d844/view",
+      "total_funding_amount": 9223960.0
+    },
+    {
+      "applicant_eligibility": "Research Grants: Any public, private, nonprofit, or for-profit institution is eligible to apply. For-profit institutions are not eligible for Institutional National Research Service Awards but are eligible for Individual NRSAs. All proposals are reviewed for scientific merit, for evaluation of the qualifications of the investigators, for adequacy of the research environment, and for significance of the problem. Approved proposals compete for available funds. All Career Development Program awardees, with the exception of awardees of the Pathway to Independence Award (K99/R00), must be citizens or have been admitted to the United States for permanent residence. Candidates must be nominated for the program by a nonfederal public or private nonprofit institution located in the United States, its possessions or territories. To be eligible, postdoctoral NRSA trainees or fellows must have a professional or scientific degree (M.D., Ph.D., D.D.S., D.O., D.V.M., Sc.D., D. Eng., or equivalent domestic or foreign degree). SBIR grants can be awarded only to domestic small businesses (entities that are independently owned and operated for profit, are not dominant in the field in which research is proposed, and have no more than 500 employees). Primary employment (more than one-half time) of the principal investigator must be with the small business at the time of award and during the conduct of the proposed project. In both Phase I and Phase II, the entire research must be performed in the United States. To be eligible for funding, a grant application must be approved for scientific merit and program relevance by a scientific review group and a national advisory council. STTR grants can be awarded only to domestic small business concerns (entities that are independently owned and operated for profit, are not dominant in the field in which research is proposed and have no more than 500 employees) which \"partner\" with a research institution in cooperative research and development. At least 40 percent of the project is to be performed by the small business concern and at least 30 percent by the research institution. In both Phase I and Phase II, the research must be performed in the U.S. and its possessions. To be eligible for funding, a grant application must be approved for scientific merit and program relevance by a scientific review group and a national advisory council.",
+      "beneficiary_eligibility": "Beneficiary eligibility is the same as applicant eligibility.\nHealth professionals, graduate students, health professional students, scientists, and researchers.",
+      "cfda_federal_agency": "NATIONAL INSTITUTES OF HEALTH, HEALTH AND HUMAN SERVICES, DEPARTMENT OF",
+      "cfda_number": "93.853",
+      "cfda_objectives": "(1) To support extramural research funded by the National Institute of Neurological Disorders and Stroke (NINDS) including: basic research that explores the fundamental structure and function of the brain and the nervous system; research to understand the causes and origins of pathological conditions of the nervous system with the goal of preventing these disorders; research on the natural course of neurological disorders; improved methods of disease prevention; new methods of diagnosis and treatment; drug development; development of neural devices; clinical trials; and research training in basic, translational and clinical neuroscience. The Institute is the largest funder of basic neuroscience in the US and supports research on topics including but not limited to: development of the nervous system, including neurogenesis and progenitor cell biology, signal transduction in development and plasticity, and programmed cell death; synapse formation, function, and plasticity;  learning and memory; channels, transporters, and pumps; circuit formation and modulation;  behavioral and cognitive neuroscience; sensorimotor learning, integration and executive function; neuroendocrine systems; sleep and circadian rhythms; and sensory and motor systems.  In addition, the Institute supports basic, translational and clinical studies on a number of disorders of the nervous system including (but not limited to): stroke; traumatic injury to the brain, spinal cord and peripheral nervous system; neurodegenerative disorders; movement disorders; brain tumors; convulsive disorders; infectious disorders of the brain and nervous system; immune disorders of the brain and nervous system, including multiple sclerosis; disorders related to sleep; and pain. Programmatic areas, which are primarily supported by the Division of Neuroscience, are also supported by the Division of Extramural Activities, the Division of Translational Research, the Division of Clinical Research, the Office of Training and Workforce Development, the Office of Programs to Enhance the Neuroscience Workforce, and the Office of International Activities. (2) To expand and improve the Small Business Innovation Research (SBIR) program; to increase private sector commercialization of innovations derived from Federal research and development; to increase small business participation in Federal research and development; and to foster and encourage participation of socially and economically disadvantaged small business concerns and women-owned small business concerns in technological innovation. To utilize the Small Business Technology Transfer (STTR) program; to stimulate and foster scientific and technological innovation through cooperative research and development carried out between small business concerns and research institutions; to foster technology transfer between small business concerns and research institutions; to increase private sector commercialization of innovations derived from Federal research and development; and to foster and encourage participation of socially and economically disadvantaged small business concerns and women-owned small business concerns in technological innovation.",
+      "cfda_obligations": "(Grant) FY 25$1,629,231,077.00; FY 26$1,815,689,975.00; FY 27 est $0.00; - (Cooperative Agreement) FY 25$444,533,390.00; FY 26$396,541,826.00; FY 27 est $0.00; - ",
+      "cfda_popular_name": "",
+      "cfda_title": "Extramural Research Programs in the Neurosciences and Neurological Disorders",
+      "cfda_website": "http://www.ninds.nih.gov/",
+      "federal_action_obligation_amount": 1236253.0,
+      "non_federal_funding_amount": 0.0,
+      "sam_website": "https://sam.gov/fal/554f9ff5f1bc47658c1a5ac6969c42fe/view",
+      "total_funding_amount": 1236253.0
+    },
+    {
+      "applicant_eligibility": "Eligible organizations determined at the NOFO level",
+      "beneficiary_eligibility": "Beneficiary eligibility is the same as applicant eligibility.\nPublic or private profit and nonprofit sponsored organizations and individuals, minority groups, small businesses, health professionals, students, trainees, scientists and general public.",
+      "cfda_federal_agency": "NATIONAL INSTITUTES OF HEALTH, HEALTH AND HUMAN SERVICES, DEPARTMENT OF",
+      "cfda_number": "93.279",
+      "cfda_objectives": "To support basic, clinical, translational, and implementation research in the field of substance use.  To develop new knowledge and approaches for the prevention, diagnosis, and treatment of drug use, misuse, and addiction, drug overdose, and related health outcome, including HIV/AIDS. To support research training and research scientist development.  To support dissemination of research findings. \nSmall Business Innovation Research (SBIR) legislation is intended to expand and improve the SBIR programs to emphasize and increase private sector commercialization of technology developed through Federal SBIR research and development; increase small business participation in Federal research and development; and foster and encourage participation of socially and economically disadvantaged small business concerns and women-owned small business concerns in the SBIR program. The Small Business Technology Transfer (STTR) legistlation is intended to stimulate and foster scientific and technological innovation through cooperative research and development carried out between small business concerns and research institutions; foster technology transfer between small business concerns and research institutions; increase private sector commercialization of innovations derived from Federal research and development; and foster and encourage participation of socially and economically disadvantaged small business concerns and women-owned small business concerns in technological innovation.",
+      "cfda_obligations": "(Grant) FY 25$919,367,825.00; FY 26$986,586,726.00; FY 27 est $0.00; - (Cooperative Agreement) FY 25$410,454,847.00; FY 26$347,419,018.00; FY 27 est $0.00; - ",
+      "cfda_popular_name": "",
+      "cfda_title": "Drug Use and Addiction Research Programs",
+      "cfda_website": "https://nida.nih.gov/",
+      "federal_action_obligation_amount": 580395.0,
+      "non_federal_funding_amount": 0.0,
+      "sam_website": "https://sam.gov/fal/325aabaf43694ab6812bb6a3643bf57b/view",
+      "total_funding_amount": 580395.0
+    }
+  ],
+  "transaction_obligated_amount": 11040608.0,
+  "funding_agency": {
+    "id": 830,
+    "has_agency_page": true,
+    "toptier_agency": {
+      "name": "Department of Health and Human Services",
+      "code": "075",
+      "abbreviation": "HHS",
+      "slug": "department-of-health-and-human-services"
+    },
+    "subtier_agency": {
+      "name": "National Institutes of Health",
+      "code": "7529",
+      "abbreviation": "NIH"
+    },
+    "office_agency_name": "NIH OFFICE OF THE DIRECTOR"
+  },
+  "awarding_agency": {
+    "id": 830,
+    "has_agency_page": true,
+    "toptier_agency": {
+      "name": "Department of Health and Human Services",
+      "code": "075",
+      "abbreviation": "HHS",
+      "slug": "department-of-health-and-human-services"
+    },
+    "subtier_agency": {
+      "name": "National Institutes of Health",
+      "code": "7529",
+      "abbreviation": "NIH"
+    },
+    "office_agency_name": "NIH National Institute of Neurological Disorders and Stroke"
+  },
+  "period_of_performance": {
+    "start_date": "2020-09-30",
+    "end_date": "2026-07-31",
+    "last_modified_date": "2025-07-03"
+  },
+  "recipient": {
+    "recipient_hash": "1567efcf-bcdb-61b9-72f2-70cbed5fa626-R",
+    "recipient_name": "REGENTS OF THE UNIVERSITY OF MICHIGAN",
+    "recipient_uei": "GNJ7BBP73WE9",
+    "recipient_unique_id": null,
+    "parent_recipient_hash": null,
+    "parent_recipient_name": "REGENTS OF THE UNIVERSITY OF MICHIGAN",
+    "parent_recipient_uei": null,
+    "parent_recipient_unique_id": null,
+    "business_categories": [
+      "Higher Education",
+      "Higher Education (Public)"
+    ],
+    "location": {
+      "location_country_code": "USA",
+      "country_name": "UNITED STATES",
+      "state_code": "MI",
+      "state_name": "MICHIGAN",
+      "city_name": "ANN ARBOR",
+      "county_code": "161",
+      "county_name": "WASHTENAW",
+      "address_line1": "1109 GEDDES AVE STE 3300",
+      "address_line2": null,
+      "address_line3": null,
+      "congressional_code": "06",
+      "zip4": "1015",
+      "zip5": "48109",
+      "foreign_postal_code": null,
+      "foreign_province": null
+    }
+  },
+  "executive_details": {
+    "officers": [
+      {
+        "name": null,
+        "amount": null
+      },
+      {
+        "name": null,
+        "amount": null
+      },
+      {
+        "name": null,
+        "amount": null
+      },
+      {
+        "name": null,
+        "amount": null
+      },
+      {
+        "name": null,
+        "amount": null
+      }
+    ]
+  },
+  "place_of_performance": {
+    "location_country_code": "USA",
+    "country_name": "UNITED STATES",
+    "county_code": null,
+    "county_name": null,
+    "city_name": null,
+    "state_code": "MI",
+    "state_name": "MICHIGAN",
+    "congressional_code": null,
+    "zip4": null,
+    "zip5": null,
+    "address_line1": null,
+    "address_line2": null,
+    "address_line3": null,
+    "foreign_province": null,
+    "foreign_postal_code": null
+  },
+  "total_outlay": 10217741.23,
+  "funding_opportunity": {
+    "number": "RFA-RM-19-013",
+    "goals": "NOT APPLICABLE"
+  }
+}

@@ -53,6 +53,15 @@ class IDVChildAwardsSearch(SortableQuery, QueryBuilder["Award"]):
         "last_date_to_order": "last_date_to_order",
     }
 
+    # Child-row fields copied to the award-search spellings the models read.
+    _ROW_ALIASES: ClassVar[dict[str, str]] = {
+        "award_id": "internal_id",
+        "obligated_amount": "Award Amount",
+        "award_type": "type_description",
+        "period_of_performance_start_date": "Start Date",
+        "period_of_performance_current_end_date": "End Date",
+    }
+
     def __init__(self, client: USASpendingClient, award_id: str):
         """Initialize the IDVChildAwardsSearch query builder.
 
@@ -98,7 +107,10 @@ class IDVChildAwardsSearch(SortableQuery, QueryBuilder["Award"]):
         """
         from ..models.award_factory import create_award
 
-        return create_award(result, self._client)
+        projected = {
+            alias: result[key] for key, alias in self._ROW_ALIASES.items() if key in result
+        }
+        return create_award({**result, **projected}, self._client)
 
     def _compute_raw_count(self) -> int:
         """Count the number of child awards for the IDV.

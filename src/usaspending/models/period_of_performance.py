@@ -4,17 +4,19 @@ from datetime import date
 from typing import Any, ClassVar
 
 from ..utils.dates import to_date
-from .base_model import BaseModel
+from .base_model import PartialModel, _Fill
 
 
-class PeriodOfPerformance(BaseModel):
+class PeriodOfPerformance(PartialModel):
     """Period of Performance model for USASpending data.
 
     Represents the time period during which the work of an award is expected
     to be performed or the funding is available for obligation.
 
     A search result reports these dates as flat, title-cased keys where a detail
-    response sends a nested object. Both spellings are read here.
+    response sends a nested object. Both spellings are read here. A period built
+    from a search result reads a date the result lacks, such as the potential
+    end date, from the award detail.
     """
 
     #: Every flat spelling the properties below read, which is both the projection
@@ -38,29 +40,32 @@ class PeriodOfPerformance(BaseModel):
     )
 
     @classmethod
-    def _from_search_result(cls, data: dict[str, Any]) -> PeriodOfPerformance:
+    def _from_search_result(
+        cls, data: dict[str, Any], fill: _Fill | None = None
+    ) -> PeriodOfPerformance:
         """Build from an award search result, taking only the keys this model owns.
 
         Copies rather than aliasing: an award replaces its payload in place when a
-        detail fetch fires, and this model reads some of its dates lazily, so a
-        shared reference would let that fetch change an object already built.
+        detail fetch fires, so a shared reference would let that fetch change an
+        object already built.
 
         Args:
             data: An award search result, whose other keys are ignored.
+            fill: Returns the award detail's ``period_of_performance``.
 
         Returns:
             PeriodOfPerformance: A model whose ``raw`` holds only period data.
         """
-        return cls({key: data[key] for key in cls._SEARCH_KEYS if key in data})
+        return cls({key: data[key] for key in cls._SEARCH_KEYS if key in data}, fill)
 
-    def __init__(self, data: dict[str, Any]):
-        """Initialize PeriodOfPerformance.
+    @property
+    def start_date(self) -> date | None:
+        """Start date of the period of performance.
 
-        Args:
-            data: Dictionary containing period of performance data.
+        Returns:
+            Optional[date]: The start date, or None.
         """
-        super().__init__(data)
-        self._start_date = to_date(
+        return to_date(
             self.get_value(
                 [
                     "start_date",
@@ -70,18 +75,6 @@ class PeriodOfPerformance(BaseModel):
                 ]
             )
         )
-        self._end_date = to_date(
-            self.get_value(["end_date", "End Date", "Period of Performance Current End Date"])
-        )
-
-    @property
-    def start_date(self) -> date | None:
-        """Start date of the period of performance.
-
-        Returns:
-            Optional[date]: The start date, or None.
-        """
-        return self._start_date
 
     @property
     def end_date(self) -> date | None:
@@ -90,7 +83,9 @@ class PeriodOfPerformance(BaseModel):
         Returns:
             Optional[date]: The current end date, or None.
         """
-        return self._end_date
+        return to_date(
+            self.get_value(["end_date", "End Date", "Period of Performance Current End Date"])
+        )
 
     @property
     def last_modified_date(self) -> date | None:
@@ -118,4 +113,5 @@ class PeriodOfPerformance(BaseModel):
         Returns:
             str: String formatted as "<Period of Performance START -> END>".
         """
-        return f"<Period of Performance {self._start_date or '?'} -> {self._end_date or '?'}>"
+        local = self._local()
+        return f"<Period of Performance {local.start_date or '?'} -> {local.end_date or '?'}>"

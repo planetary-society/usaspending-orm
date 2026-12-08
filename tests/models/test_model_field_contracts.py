@@ -81,12 +81,12 @@ class TestRecordedAwardResponses:
         for index, row in enumerate(rows):
             award = create_award(dict(row), mock_usa_client)
             label = f"{fixture_name}[{index}]"
-            pinned |= compare_fields(label, award, AWARD_FIELDS, keys_present_only=True)
+            pinned |= compare_fields(label, award, AWARD_FIELDS, values_present_only=True)
             pinned |= compare_fields(
                 f"{label} period",
                 award.period_of_performance,
                 PERIOD_FIELDS,
-                keys_present_only=True,
+                values_present_only=True,
             )
 
         assert {"award_amount", "total_obligation", "total_outlay", "start_date"} <= pinned

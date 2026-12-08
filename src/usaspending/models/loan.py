@@ -11,14 +11,9 @@ from .grant import Grant
 
 
 class Loan(Grant):
-    """Loan award type.
+    """Financial assistance award whose face value is separate from its obligation."""
 
-    A loan is a form of financial assistance, so most of its fields come from
-    Grant unchanged. Three properties are its own: ``total_loan_value``, which
-    only loans have, plus ``total_subsidy_cost`` and ``cfda_number``, which read
-    the flat keys award search returns. ``TYPE_FIELDS`` below still enumerates
-    the full loan field set, inherited members included.
-    """
+    _AMOUNT_FIELDS = ("total_loan_value", "Loan Value", "Loan Amount")
 
     TYPE_FIELDS: ClassVar[list[str]] = [
         "fain",
@@ -46,12 +41,10 @@ class Loan(Grant):
     def total_subsidy_cost(self) -> Decimal | None:
         """Total of the original loan subsidy cost from associated transactions.
 
-        Prefers the flat "Subsidy Cost" key that award search returns.
-
         Returns:
             Optional[Decimal]: The total subsidy cost, or None.
         """
-        return to_decimal(self._lazy_get("Subsidy Cost", "total_subsidy_cost", default=None))
+        return to_decimal(self._lazy_get("total_subsidy_cost", "Subsidy Cost"))
 
     @property
     def total_loan_value(self) -> Decimal | None:
@@ -60,24 +53,4 @@ class Loan(Grant):
         Returns:
             Optional[Decimal]: The total loan value, or None.
         """
-        return to_decimal(self._lazy_get("Loan Value", "total_loan_value", default=None))
-
-    # Narrows Grant's resolution to the flat key only. Grant tries
-    # primary_cfda_info, then cfda_info[0], then this same flat key, so it is a
-    # strict superset -- this override can only find less. On a detail response,
-    # which reports CFDA data nested under cfda_info and leaves the flat key
-    # null, it returns None where the inherited version returns the number. The
-    # response-derived contract tests preserve that mapping without snapshotting
-    # a particular API value. Removing it is a behavior change, tracked
-    # separately, not an oversight.
-    @property
-    def cfda_number(self) -> str | None:
-        """Primary CFDA number for loans, read from the flat search field.
-
-        Returns None on detail responses, which nest CFDA data under
-        ``cfda_info``. Use :attr:`cfda_info` to read those.
-
-        Returns:
-            Optional[str]: The primary CFDA number, or None.
-        """
-        return self._lazy_get("cfda_number", "CFDA Number")
+        return self.award_amount

@@ -1,23 +1,17 @@
 from __future__ import annotations
 
-from typing import Any
-
 from titlecase import titlecase
 
 from ..utils.textcase import titlecase_name
-from .base_model import BaseModel
+from .base_model import PartialModel
 
 
-class Location(BaseModel):
-    """Location model for USASpending data."""
+class Location(PartialModel):
+    """Location model for USASpending data.
 
-    def __init__(self, data: dict[str, Any]):
-        """Initialize Location.
-
-        Args:
-            data: Dictionary containing location data.
-        """
-        super().__init__(data)
+    A place of performance built from an award search result lacks the address
+    lines and foreign fields; it reads those from the award detail.
+    """
 
     # simple direct fields --------------------------------------------------
     @property
@@ -226,4 +220,5 @@ class Location(BaseModel):
         Returns:
             str: String containing city, state code, and country code.
         """
-        return f"<Location {self.city or '?'} {self.state_code or ''} {self.country_code or ''}>"
+        local = self._local()
+        return f"<Location {local.city or '?'} {local.state_code or ''} {local.country_code or ''}>"

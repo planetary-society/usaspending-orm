@@ -4,17 +4,16 @@ from unittest.mock import Mock
 
 import pytest
 
-from tests.mocks import MockUSASpendingClient
+from tests.mocks import MockUSASpendingClient, ResponseBuilder
 from usaspending.exceptions import APIError
 from usaspending.models.agency import Agency
 from usaspending.models.award_account import AwardAccount
 from usaspending.models.federal_account import FederalAccount
 from usaspending.models.funding import Funding
+from usaspending.models.recipient import Recipient
 from usaspending.models.subaward import SubAward
 
-
-def crosswalk(*rows):
-    return {"agencies": {"cfo_agencies": list(rows), "other_agencies": []}}
+crosswalk = ResponseBuilder.agency_list_response
 
 
 def parent_tree(code, parent="097"):
@@ -35,7 +34,6 @@ def test_funding_agency_and_account_resolve_independently(mock_usa_client, model
     agency = record.funding_agency
     account = record.federal_account if model_class is Funding else record
     assert agency.name == "NASA"
-    assert agency.agency_id == 862
     assert account.id == "021-1234"
     assert mock_usa_client.get_request_count() == 0
 
@@ -47,10 +45,15 @@ def test_funding_agency_and_account_resolve_independently(mock_usa_client, model
         ),
     )
     mock_usa_client.set_response("/references/filter_tree/tas/", parent_tree("021-1234"))
-    mock_usa_client.set_response("/agency/080/", {"mission": "Explore"})
+    toptier_agency_id = data["funding_agency_id"] + 1
+    mock_usa_client.set_response(
+        "/agency/080/", {"mission": "Explore", "agency_id": toptier_agency_id}
+    )
 
     assert agency.code == "080"
     assert agency.mission == "Explore"
+    # The row's funding_agency_id is the subtier's; the Agency reports its own.
+    assert agency.agency_id == toptier_agency_id
     if model_class is Funding:
         assert record.awarding_agency.code == "012"
     assert account.toptier_code == "097"
@@ -199,29 +202,53 @@ def test_funding_relationships_reuse_their_data(mock_usa_client):
     assert mock_usa_client.get_request_count() == 2
 
 
+def _related_models(record, names):
+    """Read each named relationship, flattening list-valued ones."""
+    related = []
+    for name in names:
+        value = getattr(record, name)
+        related.extend(value if isinstance(value, list) else [value])
+    return related
+
+
 @pytest.mark.parametrize("recursive", [False, True])
-@pytest.mark.parametrize("model_class", [Funding, AwardAccount])
-def test_cached_relationships_follow_reattach(mock_usa_client, recursive, model_class):
-    record = model_class(
-        {
+@pytest.mark.parametrize(
+    ("model_class", "fixture", "names"),
+    [
+        (Funding, None, ("funding_agency", "awarding_agency", "federal_account")),
+        (AwardAccount, None, ("funding_agency",)),
+        (Recipient, "recipient_university.json", ("parent", "parents")),
+        (SubAward, "awards/search_results_subawards.json", ("recipient", "parent_award")),
+    ],
+    ids=["funding", "award_account", "recipient", "subaward"],
+)
+def test_cached_relationships_follow_reattach(
+    mock_usa_client, load_fixture, recursive, model_class, fixture, names
+):
+    """A plain reattach rebuilds cached relationships; a recursive one rebinds them."""
+    if fixture is None:
+        data = {
             "federal_account": "021-1234",
             "funding_toptier_agency_id": 72,
-            "funding_agency_name": "NASA",
+            "funding_agency_name": "National Aeronautics and Space Administration",
             "awarding_toptier_agency_id": 99,
-        },
-        mock_usa_client,
-    )
-    names = ["funding_agency"]
-    if model_class is Funding:
-        names += ["awarding_agency", "federal_account"]
-    before = {name: getattr(record, name) for name in names}
+        }
+    else:
+        data = load_fixture(fixture)
+        if model_class is SubAward:
+            data = data["results"][0]
+    record = model_class(data, mock_usa_client)
+    before = _related_models(record, names)
+    assert before
+    assert all(model is not None for model in before)
     replacement = MockUSASpendingClient()
     mock_usa_client.close()
     record.reattach(replacement, recursive=recursive)
-    for name in names:
-        after = getattr(record, name)
-        assert (after is before[name]) is recursive
-        assert after._client is replacement
+    after = _related_models(record, names)
+    assert len(after) == len(before)
+    for old, new in zip(before, after):
+        assert (new is old) is recursive
+        assert new._client is replacement
     assert replacement.get_request_count() == 0
     replacement.close()
 

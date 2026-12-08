@@ -3,37 +3,21 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from functools import cached_property
 from typing import Any
 
 from ..utils.numbers import to_decimal
 from .award import Award
 
 
-# Maintainer note, deliberately not in the docstring below, which ships to users
-# via help(): the four unshared classification accessors look like accidental
-# drift rather than design. Contract reaches into naics_hierarchy and
-# latest_transaction_contract_data where IDV stops at the flat dict, even though
-# IDV populates those same hierarchies; and contract_award_type diverges
-# entirely, Contract delegating to type_description while IDV reads its own key
-# first. Unifying them would change which values the library reports, so they are
-# preserved as-is. Deciding what each field *should* consult is tracked
-# separately. base_exercised_options and base_and_all_options also appear on
-# Grant with identical bodies, so they arguably belong on Award; that is a public
-# surface change and likewise tracked separately.
 class ProcurementAward(Award):
     """An award made through procurement, as opposed to financial assistance.
 
     Contracts and Indefinite Delivery Vehicles are both procurement instruments,
     so they share a PIID, the NAICS and PSC classification hierarchies, option
     values, and the latest contract transaction.
-
-    Note:
-        Contract resolves ``naics_code``, ``naics_description`` and
-        ``psc_description`` from more sources than IDV does, and the two define
-        ``contract_award_type`` differently, so those four stay on each subclass.
-        See :class:`Contract` and :class:`IDV` for what each consults.
     """
+
+    _AMOUNT_FIELDS = Award._OBLIGATION_FIELDS
 
     @property
     def piid(self) -> str | None:
@@ -48,7 +32,7 @@ class ProcurementAward(Award):
         Returns:
             Optional[str]: The PIID, or None.
         """
-        return self._lazy_get("piid")
+        return self._typed_identifier("piid", "CONT_AWD_", "CONT_IDV_")
 
     @property
     def base_exercised_options(self) -> Decimal | None:
@@ -75,6 +59,44 @@ class ProcurementAward(Award):
         """
         return to_decimal(self._lazy_get("base_and_all_options", default=None))
 
+    def _classification(self, kind: str, field: str, *fallbacks: tuple[str, str]) -> str | None:
+        """Read a classification from its hierarchy, transaction or search column.
+
+        Args:
+            kind: The classification family, ``"naics"`` or ``"psc"``.
+            field: The field to read, such as ``"code"`` or ``"description"``.
+            *fallbacks: Further field paths tried after the standard ones.
+
+        Returns:
+            Optional[str]: The classification value, or None.
+        """
+        return self._lazy_get(
+            (kind, field),
+            (f"{kind}_hierarchy", "base_code", field),
+            (kind.upper(), field),
+            *fallbacks,
+        )
+
+    @property
+    def naics_code(self) -> str | None:
+        """North American Industry Classification System (NAICS) code.
+
+        Returns:
+            Optional[str]: The NAICS code, or None.
+        """
+        return self._classification("naics", "code", ("latest_transaction_contract_data", "naics"))
+
+    @property
+    def naics_description(self) -> str | None:
+        """North American Industry Classification System (NAICS) description.
+
+        Returns:
+            Optional[str]: The NAICS description, or None.
+        """
+        return self._classification(
+            "naics", "description", ("latest_transaction_contract_data", "naics_description")
+        )
+
     @property
     def psc_code(self) -> str | None:
         """Product/Service Code (PSC).
@@ -82,14 +104,18 @@ class ProcurementAward(Award):
         Returns:
             Optional[str]: The PSC code, or None.
         """
-        psc_data = self._lazy_get("psc", "PSC")
-        if isinstance(psc_data, dict):
-            return psc_data.get("code")
-        if self.psc_hierarchy and isinstance(self.psc_hierarchy.get("base_code"), dict):
-            return self.psc_hierarchy["base_code"].get("code")
-        return None
+        return self._classification("psc", "code")
 
-    @cached_property
+    @property
+    def psc_description(self) -> str | None:
+        """Product/Service Code (PSC) description.
+
+        Returns:
+            Optional[str]: The PSC description, or None.
+        """
+        return self._classification("psc", "description")
+
+    @property
     def psc_hierarchy(self) -> dict[str, Any] | None:
         """Product/Service Code (PSC) hierarchy information.
 
@@ -98,7 +124,7 @@ class ProcurementAward(Award):
         """
         return self._lazy_get("psc_hierarchy")
 
-    @cached_property
+    @property
     def naics_hierarchy(self) -> dict[str, Any] | None:
         """North American Industry Classification System (NAICS) hierarchy.
 
@@ -107,7 +133,7 @@ class ProcurementAward(Award):
         """
         return self._lazy_get("naics_hierarchy")
 
-    @cached_property
+    @property
     def latest_transaction_contract_data(self) -> dict[str, Any] | None:
         """Latest contract transaction data with procurement-specific details.
 

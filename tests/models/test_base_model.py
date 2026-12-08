@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from functools import cached_property
+from unittest.mock import Mock
+
 import pytest
 
 from tests.mocks import MockUSASpendingClient
 from usaspending.exceptions import DetachedInstanceError, ValidationError
 from usaspending.models.award_account import AwardAccount
-from usaspending.models.base_model import BaseModel, ClientAwareModel
+from usaspending.models.base_model import BaseModel, ClientAwareModel, PartialModel
 from usaspending.models.federal_account import FederalAccount
 from usaspending.models.funding import Funding
 from usaspending.models.lazy_record import LazyRecord
@@ -170,6 +173,49 @@ class TestBaseModelGetValue:
         # key1 exists but is None, key2 exists but is empty, key3 doesn't exist, key4 has a truthy value
         result = model.get_value(["key1", "key2", "key3", "key4"], default="default")
         assert result == ""
+
+
+class TestPartialModel:
+    """A partial payload completes itself once, only when a read needs it."""
+
+    def test_supplied_value_does_not_fill(self):
+        fill = Mock(return_value={"b": 2})
+        model = PartialModel({"a": 1}, fill)
+
+        assert model.get_value("a") == 1
+        fill.assert_not_called()
+
+    @pytest.mark.parametrize("data", [{}, {"b": None}])
+    def test_absent_or_null_value_fills_once(self, data):
+        fill = Mock(return_value={"b": 2, "c": 3})
+        model = PartialModel(data, fill)
+
+        assert model.get_value("b") == 2
+        assert model.get_value("c") == 3
+        assert model.get_value("d", default="none") == "none"
+        fill.assert_called_once()
+
+    def test_fill_leaves_a_shared_payload_untouched(self):
+        source = {"a": 1}
+        model = PartialModel(source, Mock(return_value={"b": 2}))
+
+        assert model.get_value("b") == 2
+        assert source == {"a": 1}
+
+    def test_failed_fill_is_retried(self):
+        fill = Mock(side_effect=[RuntimeError("down"), {"b": 2}])
+        model = PartialModel({}, fill)
+
+        with pytest.raises(RuntimeError):
+            model.get_value("b")
+        assert model.get_value("b") == 2
+
+    def test_local_view_never_fills(self):
+        fill = Mock()
+        model = PartialModel({"a": 1}, fill)
+
+        assert model._local().get_value("b") is None
+        fill.assert_not_called()
 
 
 class TestBaseModelOtherMethods:
@@ -527,8 +573,9 @@ class TestReattachMethod:
         # Parent should be reattached
         assert parent._client == mock_client2
 
-        # Child should still reference old client
+        # Child should still reference old client, and stay in place
         assert child._client == mock_client1
+        assert parent._child is child
 
     def test_reattach_recursive_updates_nested_objects(self):
         """Test that recursive reattach updates nested LazyRecord objects."""
@@ -679,3 +726,45 @@ class TestReattachReachesEveryClientAwareModel:
         for model in (AwardAccount, FederalAccount, Funding, SubAward, TreasuryAccountSymbol):
             assert issubclass(model, ClientAwareModel)
             assert not issubclass(model, LazyRecord)
+
+
+class _CachingModel(ClientAwareModel):
+    """A model whose cached properties hold models, plain values and neither."""
+
+    @cached_property
+    def related(self) -> ClientAwareModel:
+        return ClientAwareModel({"related": "data"}, self._client_ref)
+
+    @cached_property
+    def related_list(self) -> list[ClientAwareModel]:
+        return [ClientAwareModel({"item": "data"}, self._client_ref)]
+
+    @cached_property
+    def plain(self) -> object:
+        return object()
+
+    @cached_property
+    def clientless(self) -> BaseModel:
+        return BaseModel({"clientless": "data"})
+
+
+class TestNonRecursiveReattachDiscardsCachedModels:
+    """A plain reattach drops exactly the caches that hold a client-aware model."""
+
+    def test_only_caches_holding_models_are_rebuilt(self):
+        first, second = MockUSASpendingClient(), MockUSASpendingClient()
+        model = _CachingModel({}, first)
+        before = {
+            name: getattr(model, name)
+            for name in ("related", "related_list", "plain", "clientless")
+        }
+        first.close()
+
+        model.reattach(second)
+
+        assert model.related is not before["related"]
+        assert model.related._client is second
+        assert model.related_list[0] is not before["related_list"][0]
+        assert model.related_list[0]._client is second
+        assert model.plain is before["plain"]
+        assert model.clientless is before["clientless"]

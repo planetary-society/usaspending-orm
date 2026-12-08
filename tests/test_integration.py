@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import pytest
 
+from usaspending.models.agency import Agency
+
 pytestmark = pytest.mark.integration
 
 
@@ -108,9 +110,20 @@ class TestAgencyResourceIntegration:
         assert "NASA" in agency.name or "Aeronautics" in agency.name
 
     def test_find_funding_agencies(self, client):
-        """Test funding agency search."""
-        results = list(client.agencies.search().name("Defense").agency_type("funding").limit(3))
+        """Test funding agency search.
+
+        Each autocomplete match embeds every sub-agency and office beneath it,
+        and the request cannot leave them out, so the search text sets the
+        response size: "Defense" returns about 4 MB at limit 3. This agency has
+        few offices, which keeps the response to a few kilobytes.
+        """
+        results = list(
+            client.agencies.search().name("Aeronautics").agency_type("funding").toptier().limit(3)
+        )
         assert len(results) > 0
+        for agency in results:
+            assert isinstance(agency, Agency)
+            assert "aeronautics" in agency.name.lower()
 
 
 class TestSpendingResourceIntegration:

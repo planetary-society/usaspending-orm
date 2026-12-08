@@ -33,6 +33,18 @@ class AgenciesSearch(
     client-wide bound on the flattened result. Because the endpoint has no
     further pages, a set ``limit(n)`` also sizes the one request (capped at
     500), and ``config.default_result_limit`` does not apply.
+
+    Note:
+        Each match the endpoint returns embeds every sub-agency and office
+        beneath it, and the request cannot leave them out, so the size of the
+        matched agencies sets the response size more than ``limit`` does. A
+        search for "Navy" at ``limit(1)`` returns about 450 KB, because the
+        Department of the Navy embeds over 8,000 offices, and "Defense" at
+        ``limit(3)`` returns about 4 MB. The models built here do not read the
+        embedded lists. ``toptier()``, ``subtier()`` and ``office()`` filter
+        the response after it arrives, so they do not shrink it. Expect large,
+        slow responses for names that match large departments or their
+        components.
     """
 
     _MAX_PAGE_SIZE = 500

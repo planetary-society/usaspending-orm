@@ -76,6 +76,13 @@ class TestAgencyNewStructure:
         repr_str = repr(agency)
         assert repr_str == "<Agency ?: ?>"
 
+    def test_repr_makes_no_request(self, mock_usa_client):
+        """A funding-style agency with only a toptier id reprs without a fetch."""
+        mock_usa_client.forbid_requests()
+        agency = Agency({"toptier_agency_id": 862}, mock_usa_client)
+
+        assert repr(agency) == "<Agency ?: ?>"
+
 
 class TestAgencyObligationMethodsNewStructure:
     """Test Agency obligation methods with new structure."""

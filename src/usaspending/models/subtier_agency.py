@@ -73,6 +73,24 @@ class SubTierAgency(BaseModel):
         return self.get_value("abbreviation")
 
     @property
+    def agency_id(self) -> int | None:
+        """USAspending's internal ID for this subtier agency.
+
+        An award detail reports it as ``awarding_agency.id`` or
+        ``funding_agency.id``; funding and account rows report the same value
+        as ``funding_agency_id``. It matches the toptier ``Agency.agency_id``
+        only when the subtier is the toptier agency itself, as for the National
+        Aeronautics and Space Administration; the National Institutes of Health
+        has its own ID, distinct from the Department of Health and Human
+        Services.
+
+        Returns:
+            Optional[int]: The subtier's agency ID, or None when the source
+            does not report it, as in award search rows and sub-agency lists.
+        """
+        return to_int(self.get_value("agency_id"))
+
+    @property
     def total_obligations(self) -> Decimal | None:
         """Total obligations for this subtier agency.
 

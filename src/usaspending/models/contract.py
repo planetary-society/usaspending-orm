@@ -52,61 +52,6 @@ class Contract(ProcurementAward):
         return self.type_description
 
     @property
-    def naics_code(self) -> str | None:
-        """NAICS industry classification code.
-
-        Falls back to the classification hierarchy, and then to the latest
-        contract transaction, where the IDV equivalent stops sooner.
-
-        Returns:
-            Optional[str]: The NAICS code, or None.
-        """
-        naics_data = self._lazy_get("naics", "NAICS")
-        if isinstance(naics_data, dict):
-            return naics_data.get("code")
-        if self.naics_hierarchy and isinstance(self.naics_hierarchy.get("base_code"), dict):
-            return self.naics_hierarchy["base_code"].get("code")
-        if self.latest_transaction_contract_data:
-            return self.latest_transaction_contract_data.get("naics")
-        return None
-
-    @property
-    def naics_description(self) -> str | None:
-        """NAICS industry classification description.
-
-        Falls back to the classification hierarchy, and then to the latest
-        contract transaction, where the IDV equivalent stops sooner.
-
-        Returns:
-            Optional[str]: The NAICS description, or None.
-        """
-        naics_data = self._lazy_get("naics", "NAICS")
-        if isinstance(naics_data, dict):
-            return naics_data.get("description")
-        if self.naics_hierarchy and isinstance(self.naics_hierarchy.get("base_code"), dict):
-            return self.naics_hierarchy["base_code"].get("description")
-        if self.latest_transaction_contract_data:
-            return self.latest_transaction_contract_data.get("naics_description")
-        return None
-
-    @property
-    def psc_description(self) -> str | None:
-        """Product/Service Code (PSC) description.
-
-        Falls back to the classification hierarchy, where the IDV equivalent
-        reads only the flat dictionary.
-
-        Returns:
-            Optional[str]: The PSC description, or None.
-        """
-        psc_data = self._lazy_get("psc", "PSC")
-        if isinstance(psc_data, dict):
-            return psc_data.get("description")
-        if self.psc_hierarchy and isinstance(self.psc_hierarchy.get("base_code"), dict):
-            return self.psc_hierarchy["base_code"].get("description")
-        return None
-
-    @property
     def subawards(self) -> SubAwardsSearch:
         """Get subawards query builder for this contract award with appropriate award type filters.
 

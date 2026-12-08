@@ -35,10 +35,6 @@ class IDV(ProcurementAward):
         the vehicle itself is not performed anywhere; the orders placed against it
         are. ``None`` is the expected result rather than missing data.
 
-        ``naics_description`` and ``psc_description`` here read only the flat
-        classification dictionary, where the Contract equivalents also fall back
-        to the classification hierarchy. See :class:`ProcurementAward`.
-
     Example:
         >>> # Find all IDVs for an agency
         >>> idvs = (
@@ -85,45 +81,7 @@ class IDV(ProcurementAward):
         Returns:
             Optional[str]: The contract award type, or None.
         """
-        return self._lazy_get("contract_award_type", "Contract Award Type", "type_description")
-
-    @property
-    def naics_code(self) -> str | None:
-        """NAICS industry classification code.
-
-        Returns:
-            Optional[str]: The NAICS code, or None.
-        """
-        naics_data = self._lazy_get("naics", "NAICS")
-        if isinstance(naics_data, dict):
-            return naics_data.get("code")
-        if self.naics_hierarchy and isinstance(self.naics_hierarchy.get("base_code"), dict):
-            return self.naics_hierarchy["base_code"].get("code")
-        return None
-
-    @property
-    def naics_description(self) -> str | None:
-        """NAICS industry classification description.
-
-        Returns:
-            Optional[str]: The NAICS description, or None.
-        """
-        naics_data = self._lazy_get("naics", "NAICS")
-        if isinstance(naics_data, dict):
-            return naics_data.get("description")
-        return None
-
-    @property
-    def psc_description(self) -> str | None:
-        """Product/Service Code (PSC) description.
-
-        Returns:
-            Optional[str]: The PSC description, or None.
-        """
-        psc_data = self._lazy_get("psc", "PSC")
-        if isinstance(psc_data, dict):
-            return psc_data.get("description")
-        return None
+        return self._lazy_get("contract_award_type", "type_description", "Contract Award Type")
 
     @property
     def child_awards(self) -> IDVChildAwardsSearch:

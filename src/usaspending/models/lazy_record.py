@@ -1,23 +1,67 @@
 # usaspending/models/lazy_record.py
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, Union
 
 from ..exceptions import APIError, HTTPError
 from .base_model import ClientAwareModel
 
 if TYPE_CHECKING:
-    from ..client import USASpendingClient
+    from .base_model import _ModelClient
+
+_FieldPath = Union[str, tuple[Union[str, int], ...]]
+_MISSING = object()
+_RecordT = TypeVar("_RecordT", bound="LazyRecord")
+
+
+def _read_path(data: dict[str, Any], path: _FieldPath) -> Any:
+    """Read a field, distinguishing an absent key from a reported null.
+
+    Args:
+        data: The record payload to read.
+        path: A top-level key, or a tuple of keys and list indexes to follow.
+
+    Returns:
+        Any: The value, None when the path crosses a null, or ``_MISSING``
+        when a key or index is absent.
+    """
+    if isinstance(path, str):
+        return data.get(path, _MISSING)
+    value: Any = data
+    for key in path:
+        if value is None:
+            return None
+        if (isinstance(key, int) and isinstance(value, list) and 0 <= key < len(value)) or (
+            isinstance(value, dict) and key in value
+        ):
+            value = value[key]
+        else:
+            return _MISSING
+    return value
 
 
 class LazyRecord(ClientAwareModel):
-    """Enhanced LazyRecord that maintains client reference."""
+    """A record that may hold part of its data and loads the rest once.
+
+    A record built from another response (a search row, a nested object, a
+    parent stub) holds only what that response reported. Reading a field it
+    lacks loads the record's own detail once. Whether a null it holds is final
+    depends on :attr:`_PARTIAL_NULLS_LOAD`. Once detail has loaded, or for a
+    record built from its own detail response (see :meth:`_mark_loaded`), every
+    value is final, null included.
+    """
 
     #: Statuses with which a detail endpoint says the record is not there: the id
     #: resolved to nothing, or was not an id it accepts.
     _ABSENT_RECORD_STATUSES: ClassVar[frozenset[int]] = frozenset({400, 404, 422})
 
-    def __init__(self, data: dict[str, Any], client: USASpendingClient):
+    #: Whether a null held before detail loads is unknown, and so loads detail.
+    #: True where partial payloads are copies of this record's own detail (an
+    #: award search row). False where they come from another record's scope (a
+    #: recipient or agency inside an award), whose nulls are real.
+    _PARTIAL_NULLS_LOAD: ClassVar[bool] = False
+
+    def __init__(self, data: dict[str, Any], client: _ModelClient):
         """Initialize LazyRecord.
 
         Args:
@@ -26,6 +70,17 @@ class LazyRecord(ClientAwareModel):
         """
         super().__init__(data, client)
         self._details_fetched = False
+        self._detail_keys: frozenset[str] = frozenset()
+
+    def _mark_loaded(self: _RecordT) -> _RecordT:
+        """Mark a record built from its own detail response as complete.
+
+        Returns:
+            The same record, whose values are now all final.
+        """
+        self._detail_keys = frozenset(self._data)
+        self._details_fetched = True
+        return self
 
     def _ensure_details(self) -> None:
         """Fetch full details using the client if not already fetched.
@@ -41,15 +96,23 @@ class LazyRecord(ClientAwareModel):
 
         new_data = self._fetch_details()
         if new_data:
-            self._data.update(new_data)
+            self._apply_details(new_data)
         self._details_fetched = True
 
-    def fetch_all_details(self) -> None:
-        """Eagerly fetch all lazy-loadable data for this model.
+    def _apply_details(self, data: dict[str, Any]) -> None:
+        """Merge a successfully fetched detail response.
 
-        This method is useful when you need to access model properties outside
-        of the client context manager. Call this method before the client session
-        closes to ensure all data is fetched.
+        Args:
+            data: The detail response, whose keys then take precedence.
+        """
+        self._data.update(data)
+        self._detail_keys = frozenset(data)
+
+    def fetch_all_details(self) -> None:
+        """Load this record's detail payload once.
+
+        Embedded data remains available after close. Separate resources and
+        related collections may still need their own requests.
 
         Example:
             with USASpendingClient() as client:
@@ -79,23 +142,6 @@ class LazyRecord(ClientAwareModel):
         Return None only when the record is definitively absent: no id to fetch
         with, or an API response saying no such record. Raise anything else; see
         :meth:`_is_absent_record`.
-
-        Note:
-            The three implementations differ in shape, and that divergence is known
-            rather than intended:
-
-            * :meth:`Agency._fetch_details` asks a query object for a dict. This is
-              the shape to copy.
-            * :meth:`Recipient._fetch_details` issues a direct request. It
-              deliberately bypasses the resource layer to avoid a circular
-              dependency, per commit 9033115; routing it back through
-              ``client.recipients`` would both reintroduce that and build a
-              throwaway ``Recipient`` only to read its ``raw()``.
-            * :meth:`Award._fetch_details` goes through the public resource, then
-              reads ``.raw`` off the returned model. It is the outlier, and it is
-              entangled with the deliberate ``__class__`` reassignment documented
-              there, so it is left as-is. It also raises where the other two return
-              None for a missing id.
 
         Returns:
             Optional[Dict[str, Any]]: The fetched data dictionary, or None.
@@ -128,24 +174,66 @@ class LazyRecord(ClientAwareModel):
             and status in LazyRecord._ABSENT_RECORD_STATUSES
         )
 
-    def _lazy_get(self, *keys: str, default: Any = None) -> Any:
-        """Get value, triggering lazy load if needed.
+    def _local_value(self, paths: tuple[_FieldPath, ...]) -> Any:
+        """Prefer fields supplied by detail, including null, over partial data.
 
         Args:
-            *keys: Variable length argument list of keys to look up.
-            default: Default value to return if no key is found.
+            paths: Field paths tried in order.
 
         Returns:
-            Any: The value found for the first matching key, or the default value.
+            Any: The first detail value, else the first partial value, or
+            ``_MISSING`` when no path is present locally.
         """
-        # If we haven't fetched details yet, check whether any key
-        # exists in current data. If no key is present at all, trigger
-        # a lazy load. A key present with a None value is treated as
-        # legitimate API data (not missing), so it does NOT trigger a fetch.
-        if not self._details_fetched and not any(key in self._data for key in keys):
-            self._ensure_details()
+        partial = _MISSING
+        detail = _MISSING
+        for path in paths:
+            value = _read_path(self._data, path)
+            if value is _MISSING:
+                continue
+            key = path if isinstance(path, str) else path[0]
+            if key in self._detail_keys:
+                if value is not None:
+                    return value
+                detail = None
+            elif partial is _MISSING or partial is None:
+                partial = value
+        return partial if detail is _MISSING else detail
 
-        # Delegate to get_value for consistent multi-key lookup semantics:
-        # it skips None values, tries alternate keys, and returns default. The
-        # tuple is passed as-is; get_value takes any iterable of keys.
-        return self.get_value(keys, default=default)
+    def _is_final(self, value: Any, loaded: bool) -> bool:
+        """Whether a local value answers a read without loading detail.
+
+        Args:
+            value: The result of :meth:`_local_value`.
+            loaded: Whether detail had loaded before ``value`` was read.
+
+        Returns:
+            bool: True once detail has loaded, or for a reported value; for a
+            reported null, as :attr:`_PARTIAL_NULLS_LOAD` says.
+        """
+        if loaded:
+            return True
+        if value is _MISSING:
+            return False
+        if value is None:
+            return not self._PARTIAL_NULLS_LOAD
+        return True
+
+    def _lazy_get(self, *keys: _FieldPath, default: Any = None) -> Any:
+        """Read the first value among ``keys``, loading detail once if needed.
+
+        Args:
+            *keys: Field paths tried in order: top-level keys, or tuples of keys
+                and list indexes.
+            default: The value returned when every path is absent or null.
+
+        Returns:
+            Any: The resolved value, or ``default``.
+        """
+        # Read the flag first: a load finishing on another thread after the
+        # local read must still send this read back for the new value.
+        loaded = self._details_fetched
+        value = self._local_value(keys)
+        if not self._is_final(value, loaded):
+            self._ensure_details()
+            value = self._local_value(keys)
+        return default if value is _MISSING or value is None else value

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..utils.numbers import to_decimal
@@ -60,7 +59,7 @@ class Grant(Award):
         Returns:
             Optional[str]: The FAIN, or None.
         """
-        return self._lazy_get("fain")
+        return self._typed_identifier("fain", "ASST_NON_")
 
     @property
     def uri(self) -> str | None:
@@ -69,7 +68,7 @@ class Grant(Award):
         Returns:
             Optional[str]: The URI, or None.
         """
-        return self._lazy_get("uri")
+        return self._typed_identifier("uri", "ASST_AGG_")
 
     @property
     def record_type(self) -> int | None:
@@ -96,15 +95,14 @@ class Grant(Award):
         Returns:
             Optional[str]: The primary CFDA number, or None.
         """
-        primary_info = self._lazy_get("primary_cfda_info", "primary_assistance_listing")
-        if primary_info:
-            return primary_info.get("cfda_number")
-
-        cfda_list = self._lazy_get("cfda_info", "Assistance Listings")
-        if cfda_list:
-            return cfda_list[0].get("cfda_number")
-
-        return self._lazy_get("cfda_number", "CFDA Number")
+        return self._lazy_get(
+            ("primary_cfda_info", "cfda_number"),
+            ("primary_assistance_listing", "cfda_number"),
+            ("cfda_info", 0, "cfda_number"),
+            ("Assistance Listings", 0, "cfda_number"),
+            "cfda_number",
+            "CFDA Number",
+        )
 
     @property
     def primary_cfda_info(self) -> dict[str, Any] | None:
@@ -124,7 +122,7 @@ class Grant(Award):
         """
         return self._lazy_get("sai_number", "SAI Number")
 
-    @cached_property
+    @property
     def funding_opportunity(self) -> dict[str, Any] | None:
         """Funding opportunity details for grants.
 

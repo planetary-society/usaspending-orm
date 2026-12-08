@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from ..utils.numbers import to_decimal, to_int
 from .federal_account import FederalAccount
@@ -38,11 +38,6 @@ class AwardAccount(FederalAccount):
         ...     print(f"{account.code}: ${account.total_transaction_obligated_amount or 0:,.2f}")
         ...     print(f"  Funded by: {account.funding_agency.name}")
     """
-
-    _REATTACH_INVALIDATES: ClassVar[tuple[str, ...]] = (
-        *FederalAccount._REATTACH_INVALIDATES,
-        "funding_agency",
-    )
 
     def __init__(self, data: dict[str, Any], client: USASpendingClient):
         """Initialize AwardAccount.
@@ -125,10 +120,13 @@ class AwardAccount(FederalAccount):
 
     @property
     def funding_agency_id(self) -> int | None:
-        """Internal ID of the funding agency.
+        """Internal ID of the funding subtier agency.
+
+        This is the subtier's ID, as in ``SubTierAgency.agency_id``; the
+        ``funding_agency.agency_id`` is the toptier agency's.
 
         Returns:
-            Optional[int]: The funding agency ID, or None.
+            Optional[int]: The funding subtier agency ID, or None.
         """
         return to_int(self.get_value("funding_agency_id"))
 
@@ -161,22 +159,12 @@ class AwardAccount(FederalAccount):
             Optional[Agency]: Agency object for the funding agency, or None
             if funding agency information is not available.
         """
-        # Check if we have any funding agency data
-        agency_name = self.funding_agency_name
-        if not agency_name:
+        if not self.funding_agency_name:
             return None
 
         from .agency import Agency
 
-        agency_data = {
-            "name": agency_name,
-            "abbreviation": self.funding_agency_abbreviation,
-            "agency_id": self.funding_agency_id,
-            "toptier_agency_id": self.funding_toptier_agency_id,
-            "slug": self.funding_agency_slug,
-        }
-
-        return Agency(agency_data, self._client)
+        return Agency._from_row(self._data, "funding", self._client)
 
     def __repr__(self) -> str:
         """String representation of AwardAccount."""

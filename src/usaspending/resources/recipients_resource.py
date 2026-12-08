@@ -48,6 +48,7 @@ class RecipientsResource(BaseResource):
                 - "latest" to get the most recent fiscal year's data
                 - "all" to get aggregated data across all years
                 - None (default) to use the API's default behavior
+                The recipient's ``parent`` and ``parents`` load for the same year.
 
         Returns:
             Recipient model instance

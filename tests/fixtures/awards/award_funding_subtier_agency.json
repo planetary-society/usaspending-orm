@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "transaction_obligated_amount": null,
+      "gross_outlay_amount": 142869.57,
+      "disaster_emergency_fund_code": "Q",
+      "federal_account": "075-0886",
+      "account_title": "National Institute of Neurological Disorders and Stroke, National Institutes of Health, Health and Human Services",
+      "funding_agency_name": "Department of Health and Human Services",
+      "funding_agency_id": 830,
+      "funding_toptier_agency_id": 68,
+      "awarding_agency_name": "Department of Health and Human Services",
+      "awarding_agency_id": 830,
+      "awarding_toptier_agency_id": 68,
+      "object_class": "41.0",
+      "object_class_name": "Grants, subsidies, and contributions",
+      "program_activity_code": null,
+      "program_activity_name": null,
+      "reporting_fiscal_year": 2026,
+      "reporting_fiscal_quarter": 2,
+      "reporting_fiscal_month": 6,
+      "is_quarterly_submission": false,
+      "awarding_agency_slug": "department-of-health-and-human-services",
+      "funding_agency_slug": "department-of-health-and-human-services"
+    }
+  ],
+  "page_metadata": {
+    "page": 1,
+    "next": 2,
+    "previous": null,
+    "hasNext": true,
+    "hasPrevious": false
+  }
+}

@@ -330,8 +330,8 @@ class TestFundingAgencyProperties:
         agency = funding.funding_agency
 
         assert agency.raw["toptier_agency_id"] == first_result["funding_toptier_agency_id"]
+        mock_usa_client.forbid_requests()
         assert agency.name == first_result.get("funding_agency_name")
-        assert agency.agency_id == first_result.get("funding_agency_id")
         assert agency.slug == first_result.get("funding_agency_slug")
 
     def test_awarding_agency_returns_agency_instance(self, load_fixture, mock_usa_client):
@@ -357,8 +357,8 @@ class TestFundingAgencyProperties:
         agency = funding.awarding_agency
 
         assert agency.raw["toptier_agency_id"] == first_result["awarding_toptier_agency_id"]
+        mock_usa_client.forbid_requests()
         assert agency.name == first_result.get("awarding_agency_name")
-        assert agency.agency_id == first_result.get("awarding_agency_id")
         assert agency.slug == first_result.get("awarding_agency_slug")
 
     def test_funding_agency_returns_none_when_missing(self, mock_usa_client):

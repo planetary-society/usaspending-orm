@@ -1,0 +1,15 @@
+{
+  "fiscal_year": 2027,
+  "toptier_code": "075",
+  "name": "Department of Health and Human Services",
+  "abbreviation": "HHS",
+  "agency_id": 806,
+  "icon_filename": "DHHS.jpg",
+  "mission": "It is the mission of the U.S. Department of Health & Human Services (HHS) to enhance and protect the health and well-being of all Americans. We fulfill that mission by providing for effective health and human services and fostering advances in medicine, public health, and social services.",
+  "website": "https://www.hhs.gov/",
+  "congressional_justification_url": "https://www.hhs.gov/cj",
+  "about_agency_data": null,
+  "subtier_agency_count": 24,
+  "def_codes": [],
+  "messages": []
+}

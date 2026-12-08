@@ -14,7 +14,7 @@ from .location import Location
 logger = USASpendingLogger.get_logger(__name__)
 
 if TYPE_CHECKING:
-    from ..client import USASpendingClient
+    from .base_model import _ModelClient
 
 # FUTURE: Add logic to self-categorize recipient type based on FPDS categories
 # This would enhance the Recipient model by automatically determining the recipient
@@ -30,6 +30,9 @@ class Recipient(LazyRecord):
     An award search result reports its recipient as flat, title-cased keys where a
     detail response sends a nested object. Both spellings are read here.
     """
+
+    #: The spellings of the recipient name across detail and search payloads.
+    _NAME_KEYS: ClassVar[tuple[str, ...]] = ("name", "recipient_name", "Recipient Name")
 
     #: Every key of an award payload this model reads, which is both the projection
     #: :meth:`_from_search_result` copies and the set an award tests to decide it
@@ -47,7 +50,7 @@ class Recipient(LazyRecord):
     )
 
     @classmethod
-    def _from_search_result(cls, data: dict[str, Any], client: USASpendingClient) -> Recipient:
+    def _from_search_result(cls, data: dict[str, Any], client: _ModelClient) -> Recipient:
         """Build from an award search result, taking only the keys this model owns.
 
         Copies rather than aliasing, since this is a lazy record whose ``raw`` is
@@ -65,14 +68,20 @@ class Recipient(LazyRecord):
     def __init__(
         self,
         data_or_id: dict[str, Any] | str,
-        client: USASpendingClient,
+        client: _ModelClient,
+        year: str | None = None,
     ):
         """Initialize Recipient.
 
         Args:
             data_or_id: Dictionary containing recipient data or recipient ID string.
             client: USASpendingClient instance.
+            year: The validated ``year`` query value (``"2024"``, ``"latest"`` or
+                ``"all"``) this record was fetched for, or None for the API
+                default. Sent with this record's detail request and passed to the
+                parents it links to, so one object graph never mixes years.
         """
+        self._year = year
         # Use the base validation method
         raw = self.validate_init_data(
             data_or_id, "Recipient", id_field="recipient_id", allow_string_id=True
@@ -100,19 +109,20 @@ class Recipient(LazyRecord):
         """
         recipient_id = self.recipient_id
         if not recipient_id:
-            logger.error(
-                "Cannot lazy-load Recipient data. Property `recipient_id` is required to fetch details."
-            )
+            # Expected for a recipient built from an award or search row without
+            # an id (a redacted or foreign recipient): nothing to fetch.
+            logger.debug("Recipient has no recipient_id; skipping detail fetch.")
             return None
+        # Imported here: the query module imports this one.
+        from ..queries.recipient_query import RecipientQuery
+
+        params = None if self._year is None else {"year": self._year}
         try:
-            # Make direct API call to avoid circular dependency
-            endpoint = f"/recipient/{recipient_id}/"
-            response = self._client._make_request("GET", endpoint)
-            return response
+            return RecipientQuery(self._client)._get_resource(recipient_id, params=params)
         except Exception as e:
             if not self._is_absent_record(e):
                 raise
-            logger.error(f"Failed to fetch recipient details for {recipient_id}: {e}")
+            logger.debug(f"Could not fetch recipient details for {recipient_id}: {e}")
             return None
 
     @property
@@ -149,9 +159,7 @@ class Recipient(LazyRecord):
         Returns:
             Optional[str]: The recipient name in title case, or None.
         """
-        return titlecase_name(
-            self._lazy_get("name", "recipient_name", "Recipient Name", default=None)
-        )
+        return titlecase_name(self._lazy_get(*self._NAME_KEYS))
 
     @property
     def alternate_names(self) -> list[str | None]:
@@ -205,7 +213,8 @@ class Recipient(LazyRecord):
                     "duns": self.get_value("parent_duns"),
                     "uei": self.get_value("parent_uei"),
                 },
-                client=self._client,
+                client=self._client_ref,
+                year=self._year,
             )
 
     @property
@@ -242,7 +251,8 @@ class Recipient(LazyRecord):
                             "duns": p.get("parent_duns"),
                             "uei": p.get("parent_uei"),
                         },
-                        client=self._client,
+                        client=self._client_ref,
+                        year=self._year,
                     )
                 )
         return plist
@@ -317,4 +327,12 @@ class Recipient(LazyRecord):
         Returns:
             str: String containing recipient name and ID.
         """
-        return f"<Recipient {self.name or '?'} ({self.recipient_id})>"
+        return f"<Recipient {self._local_name() or '?'} ({self.recipient_id})>"
+
+    def _local_name(self) -> str | None:
+        """Return the name this record already holds, without a request.
+
+        Returns:
+            Optional[str]: The recipient name in title case, or None.
+        """
+        return titlecase_name(self.get_value(self._NAME_KEYS))

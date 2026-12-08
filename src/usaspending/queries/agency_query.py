@@ -64,7 +64,7 @@ class AgencyQuery(SingleResourceBase):
         # Create model instance
         from ..models.agency import Agency
 
-        return Agency(response, client=self._client)
+        return Agency(response, client=self._client)._mark_loaded()
 
     def _get_resource_with_params(
         self, toptier_code: str, fiscal_year: int | None = None

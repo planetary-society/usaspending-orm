@@ -164,12 +164,12 @@ class TestLiveQueryResultContracts:
         award = create_award(copy.deepcopy(row), client)
         before = set(award.raw)
 
-        compare_fields("award search", award, AWARD_FIELDS, keys_present_only=True)
+        compare_fields("award search", award, AWARD_FIELDS, values_present_only=True)
         compare_fields(
             "award search period",
             award.period_of_performance,
             PERIOD_FIELDS,
-            keys_present_only=True,
+            values_present_only=True,
         )
 
         assert set(award.raw) == before
@@ -210,7 +210,7 @@ class TestLiveQueryResultContracts:
 
     def test_idv_child_award_maps_its_columns(self, idv_with_children):
         child = assert_response_backed_model(idv_with_children.child_awards.first())
-        compare_fields("idv child", child, AWARD_FIELDS, keys_present_only=True)
+        compare_fields("idv child", child, AWARD_FIELDS, values_present_only=True)
 
     @pytest.mark.parametrize("category", ["by_recipient", "by_state"])
     def test_spending_row_maps_its_columns(self, client, anchor_values, category):

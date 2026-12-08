@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from .base_model import ClientAwareModel
 
@@ -29,8 +29,6 @@ class FederalAccount(ClientAwareModel):
         ancestors: List containing parent toptier_code
         count: Number of TAS codes under this account
     """
-
-    _REATTACH_INVALIDATES: ClassVar[tuple[str, ...]] = ("_tas_codes_level",)
 
     def __init__(
         self,

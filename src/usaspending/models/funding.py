@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from ..utils.numbers import round_to_millions, to_decimal, to_int
 from .base_model import ClientAwareModel
@@ -17,12 +17,6 @@ if TYPE_CHECKING:
 
 class Funding(ClientAwareModel):
     """Represents federal account funding data for an award."""
-
-    _REATTACH_INVALIDATES: ClassVar[tuple[str, ...]] = (
-        "federal_account",
-        "funding_agency",
-        "awarding_agency",
-    )
 
     def __init__(self, data: dict[str, Any], client: USASpendingClient):
         """Initialize Funding instance.
@@ -111,10 +105,13 @@ class Funding(ClientAwareModel):
 
     @property
     def funding_agency_id(self) -> int | None:
-        """Internal surrogate identifier of the funding agency.
+        """Internal ID of the funding subtier agency.
+
+        This is the subtier's ID, as in ``SubTierAgency.agency_id``; the
+        ``funding_agency.agency_id`` is the toptier agency's.
 
         Returns:
-            Optional[int]: The funding agency ID, or None.
+            Optional[int]: The funding subtier agency ID, or None.
         """
         return to_int(self.get_value("funding_agency_id"))
 
@@ -160,10 +157,13 @@ class Funding(ClientAwareModel):
 
     @property
     def awarding_agency_id(self) -> int | None:
-        """Internal surrogate identifier of the awarding agency.
+        """Internal ID of the awarding subtier agency.
+
+        This is the subtier's ID, as in ``SubTierAgency.agency_id``; the
+        ``awarding_agency.agency_id`` is the toptier agency's.
 
         Returns:
-            Optional[int]: The awarding agency ID, or None.
+            Optional[int]: The awarding subtier agency ID, or None.
         """
         return to_int(self.get_value("awarding_agency_id"))
 
@@ -199,21 +199,13 @@ class Funding(ClientAwareModel):
         return self._build_agency("awarding")
 
     def _build_agency(self, agency_type: str) -> Agency | None:
-        """Build either award agency, keeping its database ID separate from its code."""
-        agency_id = self.get_value(f"{agency_type}_toptier_agency_id")
-        if agency_id is None:
+        """Build either award agency, or None when the row has no toptier ID."""
+        if self.get_value(f"{agency_type}_toptier_agency_id") is None:
             return None
 
         from .agency import Agency
 
-        data = {
-            "toptier_agency_id": agency_id,
-            "name": self.get_value(f"{agency_type}_agency_name"),
-            "agency_id": self.get_value(f"{agency_type}_agency_id"),
-            "slug": self.get_value(f"{agency_type}_agency_slug"),
-        }
-
-        return Agency(data=data, client=self._client)
+        return Agency._from_row(self._data, agency_type, self._client)
 
     @property
     def object_class(self) -> str | None:

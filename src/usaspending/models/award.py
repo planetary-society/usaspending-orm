@@ -5,33 +5,52 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from functools import cached_property
+from threading import RLock
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..exceptions import ValidationError
-from ..logging_config import USASpendingLogger
 from ..utils.dates import to_date
 from ..utils.numbers import to_decimal, to_int
-from ..utils.textcase import TextFormatter
+from ..utils.textcase import TextFormatter, titlecase_name
 from ..utils.validations import validate_agency_type
 from .agency import Agency
 from .award_identifier import parse_award_identifier
 from .award_types import DOWNLOAD_TYPES
 from .download import AwardType, FileFormat
-from .lazy_record import LazyRecord
+from .lazy_record import _MISSING, LazyRecord
 from .location import Location
 from .period_of_performance import PeriodOfPerformance
 from .recipient import Recipient
 from .subtier_agency import SubTierAgency
 
 if TYPE_CHECKING:
-    from ..client import USASpendingClient
     from ..download.job import DownloadJob
     from ..queries.award_accounts_query import AwardAccountsQuery
     from ..queries.award_transactions_search import AwardTransactionsSearch
     from ..queries.funding_search import FundingSearch
     from ..queries.subawards_search import SubAwardsSearch
+    from .base_model import _Fill, _ModelClient
 
-logger = USASpendingLogger.get_logger(__name__)
+
+class _AwardCachedProperty(cached_property):
+    """Serialize projection construction with replacement by award detail."""
+
+    def __get__(self, instance: Award | None, owner: type[Award] | None = None) -> Any:
+        """Compute or return the cached value, locking while detail may still load.
+
+        Args:
+            instance: The award being read, or None for class access.
+            owner: The class through which the attribute was accessed.
+
+        Returns:
+            Any: The cached value, or this descriptor for class access.
+        """
+        if instance is None or instance._details_fetched:
+            return super().__get__(instance, owner)
+        # cached_property writes to the instance after its getter returns.
+        # Hold the lock through that write so a detail load can invalidate it.
+        with instance._detail_lock:
+            return super().__get__(instance, owner)
 
 
 class Award(LazyRecord):
@@ -44,6 +63,13 @@ class Award(LazyRecord):
 
     # Download type for bulk download API - override in subclasses
     _download_type: str | None = None
+
+    # A search row is a partial copy of this award's detail, so its nulls are
+    # unknown until detail loads.
+    _PARTIAL_NULLS_LOAD = True
+
+    _OBLIGATION_FIELDS = ("total_obligation", "Award Amount")
+    _AMOUNT_FIELDS = (*_OBLIGATION_FIELDS, "Loan Amount", "total_funding")
 
     # Base fields common to all award types
     SEARCH_FIELDS: ClassVar[list[str]] = [
@@ -78,7 +104,7 @@ class Award(LazyRecord):
         "Primary Place of Performance",
     ]
 
-    def __init__(self, data_or_id: dict[str, Any] | str, client: USASpendingClient):
+    def __init__(self, data_or_id: dict[str, Any] | str, client: _ModelClient):
         """Initialize Award instance.
 
         Args:
@@ -98,70 +124,97 @@ class Award(LazyRecord):
             allow_string_id=True,
         )
         super().__init__(raw, client)
+        self._detail_lock = RLock()
 
-    def _ensure_details(self) -> None:
-        """Discard the search date projection only after details load successfully."""
-        if self._details_fetched:
-            return
-        super()._ensure_details()
-        self.__dict__.pop("period_of_performance", None)
-
-    def _fetch_details(self) -> dict[str, Any] | None:
-        """Fetch full award details from the awards resource.
-
-        Note:
-            When this instance is a base ``Award``, the fetched data reveals the
-            award type for the first time and the instance rebinds its own
-            ``__class__`` to the matching subclass. That reassignment is
-            deliberate late binding, not a workaround.
-
-            An award can be constructed before its type is knowable: from an ID
-            alone, or from ``SubAward.parent_award`` and ``Award.parent_award``,
-            which build a bare ``Award`` from an identifier carried on the child
-            record. There is no type code in either case. The alternatives are
-            worse. Returning the base class permanently would silently deny
-            callers ``Contract.piid``, ``Grant.cfda_number`` and every other
-            subtype member, and returning a fresh object instead would leave the
-            caller holding a stale instance, since lazy loading is triggered
-            through attribute access on an award the caller already has.
-
-            The type decision itself is not duplicated here: it is delegated to
-            :func:`~usaspending.models.award_factory.create_award`, the same
-            factory the resource layer uses. This code only adopts the class the
-            factory chose. ``tests/test_characterization.py`` pins the upgrade
-            for both the ID-only and ``parent_award`` paths.
+    def __getstate__(self) -> dict[str, Any]:
+        """Return copyable state without the per-instance detail lock.
 
         Returns:
-            Optional[Dict[str, Any]]: Award data dictionary or None if fetch fails.
+            dict[str, Any]: The instance attributes, excluding the lock.
         """
+        state = self.__dict__.copy()
+        state.pop("_detail_lock", None)
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Restore copied state with a fresh detail lock.
+
+        Args:
+            state: Attributes produced by :meth:`__getstate__`.
+        """
+        self.__dict__.update(state)
+        self._detail_lock = RLock()
+
+    def _ensure_details(self) -> None:
+        """Share the first successful load between readers of this award."""
+        if not self._details_fetched:
+            with self._detail_lock:
+                super()._ensure_details()
+
+    def _fetch_details(self) -> dict[str, Any]:
+        """Read the same validated raw response as a direct award lookup."""
+        from ..queries.award_query import AwardQuery
+
         award_id = self.generated_unique_award_id
         if not award_id:
             raise ValidationError(
                 "Cannot lazy-load Award data. Property `generated_unique_award_id` is required to fetch details."
             )
-        try:
-            # Use the awards resource to get full award data
-            full_award = self._client.awards.find_by_generated_id(award_id)
-            full_data = full_award.raw
+        return AwardQuery(self._client)._get_resource(award_id)
 
-            # The type code arrives only with the detail response, so adopt the
-            # subclass the factory picks. See the note in this method's docstring.
-            if full_data and self.__class__ == Award:
-                from .award_factory import create_award
+    def _apply_details(self, data: dict[str, Any]) -> None:
+        """Preserve object identity and rebuild projections replaced by detail.
 
-                new_instance = create_award(full_data, self._client)
-                if new_instance.__class__ != Award:
-                    self.__class__ = new_instance.__class__
-                    self._data.update(full_data)
-                    return full_data
+        Args:
+            data: The award detail response.
+        """
+        from .award_factory import _award_class
 
-            return full_data
-        except Exception:
-            logger.error(
-                f"Failed to fetch full details for Award ID {award_id}. "
-                "Check if the ID is valid and the client is configured correctly."
-            )
-            raise
+        if type(self) is Award:
+            self.__class__ = _award_class(data)
+        super()._apply_details(data)
+        # Every cached relationship is a view of the payload just replaced.
+        for name in list(self.__dict__):
+            if isinstance(getattr(type(self), name, None), cached_property):
+                del self.__dict__[name]
+
+    def _detail_fill(self, key: str) -> _Fill | None:
+        """Return a loader for one nested section of this award's detail.
+
+        A model built from search columns uses it to complete itself. Every
+        loader shares this award's single detail load.
+
+        Args:
+            key: The detail section, such as ``"period_of_performance"``.
+
+        Returns:
+            Optional[_Fill]: The loader, or None when there is nothing to load:
+            the section is already present, detail has already loaded, or the
+            award has no generated ID.
+        """
+        if key in self._data or self._details_fetched or not self.generated_unique_award_id:
+            return None
+
+        def fill() -> dict[str, Any] | None:
+            self._ensure_details()
+            section = self._data.get(key)
+            return section if isinstance(section, dict) else None
+
+        return fill
+
+    def _typed_identifier(self, field: str, *prefixes: str) -> str | None:
+        """Recover a typed identifier from a recognized generated ID.
+
+        Args:
+            field: The payload key holding the identifier, such as ``"piid"``.
+            *prefixes: Generated ID prefixes whose identifier segment is ``field``.
+
+        Returns:
+            Optional[str]: The identifier, or None.
+        """
+        if field not in self._data and (self.generated_unique_award_id or "").startswith(prefixes):
+            return self.award_identifier or self._lazy_get(field)
+        return self._lazy_get(field)
 
     # Core Award properties
     @property
@@ -273,7 +326,7 @@ class Award(LazyRecord):
             Optional[Decimal]: The total obligated amount, or None when the
             award reports none. A reported zero returns ``Decimal("0.00")``.
         """
-        return to_decimal(self._lazy_get("total_obligation", "Award Amount"))
+        return to_decimal(self._lazy_get(*self._OBLIGATION_FIELDS))
 
     @property
     def subaward_count(self) -> int:
@@ -356,7 +409,7 @@ class Award(LazyRecord):
         """
         return self._lazy_get("account_obligations_by_defc", default=[])
 
-    @cached_property
+    @_AwardCachedProperty
     def parent_award(self) -> Award | None:
         """Reference to parent award for child awards.
 
@@ -366,9 +419,9 @@ class Award(LazyRecord):
         data = self._lazy_get("parent_award")
         from .award_factory import create_award
 
-        return create_award(data, self._client) if data else None
+        return create_award(data, self._client_ref) if data else None
 
-    @cached_property
+    @property
     def executive_details(self) -> dict[str, Any] | None:
         """Executive compensation details for the award recipient.
 
@@ -379,18 +432,14 @@ class Award(LazyRecord):
 
     @property
     def recipient_uei(self) -> str | None:
-        """Recipient Unique Entity Identifier (UEI).
+        """Recipient Unique Entity Identifier (UEI) reported on this award.
 
         Returns:
             Optional[str]: The recipient's UEI, or None if not available.
         """
-        # Try nested recipient object if available
-        if self.recipient and self.recipient.uei:
-            uei = self.recipient.uei
-        else:
-            uei = self._lazy_get("recipient_uei", "Recipient UEI")
-
-        return uei
+        return self._lazy_get(
+            ("recipient", "recipient_uei"), ("recipient", "uei"), "recipient_uei", "Recipient UEI"
+        )
 
     @property
     def covid19_obligations(self) -> Decimal | None:
@@ -447,9 +496,13 @@ class Award(LazyRecord):
             Optional[Decimal]: The total award amount, or None when the award
             reports none. A reported zero returns ``Decimal("0.00")``.
         """
-        return to_decimal(
-            self._lazy_get("Award Amount", "Loan Amount", "total_obligation", "total_funding")
-        )
+        fields = self._AMOUNT_FIELDS
+        value = self._lazy_get(*fields)
+        # A load can turn an ID-only award into a Loan, whose amount is its
+        # face value; read again with that subtype's fields.
+        if self._AMOUNT_FIELDS is not fields:
+            value = self._lazy_get(*self._AMOUNT_FIELDS)
+        return to_decimal(value)
 
     @property
     def start_date(self) -> date | None:
@@ -511,28 +564,23 @@ class Award(LazyRecord):
     # - funding (FundingSearch object: query builder for treasury funding records (outlay and obligation) associated with the award)
     # - subawards (SubAwardsSearch object: query builder for subawards associated with the award)
 
-    @cached_property
+    @_AwardCachedProperty
     def period_of_performance(self) -> PeriodOfPerformance | None:
         """Award period of performance dates.
 
         Returns:
             Optional[PeriodOfPerformance]: Period of performance object with start/end dates, or None.
         """
-        if "period_of_performance" in self.raw and isinstance(
-            self.raw.get("period_of_performance"), dict
+        if "period_of_performance" not in self.raw and any(
+            key in self.raw for key in PeriodOfPerformance._SEARCH_KEYS
         ):
-            return PeriodOfPerformance(self.raw.get("period_of_performance"))
+            return PeriodOfPerformance._from_search_result(
+                self.raw, self._detail_fill("period_of_performance")
+            )
+        data = self._lazy_get("period_of_performance")
+        return PeriodOfPerformance(data) if isinstance(data, dict) else None
 
-        # Award search results report these dates as flat keys, which
-        # PeriodOfPerformance reads itself, so there is nothing to translate here.
-        if any(key in self._data for key in PeriodOfPerformance._SEARCH_KEYS):
-            return PeriodOfPerformance._from_search_result(self._data)
-
-        # If no data, trigger fetch
-        self._ensure_details()
-        return PeriodOfPerformance(self.get_value("period_of_performance"))
-
-    @cached_property
+    @_AwardCachedProperty
     def place_of_performance(self) -> Location | None:
         """Award place of performance location.
 
@@ -547,30 +595,19 @@ class Award(LazyRecord):
         if all(v is None for v in data.values()):
             return None
 
-        return Location(data)
+        return Location(data, self._detail_fill("place_of_performance"))
 
-    @cached_property
+    @_AwardCachedProperty
     def recipient(self) -> Recipient | None:
         """Award recipient with lazy loading.
 
         Returns:
             Optional[Recipient]: Recipient object with award recipient details, or None.
         """
-        # First check if we already have a nested recipient object
-        if "recipient" in self._data and isinstance(self._data["recipient"], dict):
-            return Recipient(self._data["recipient"], self._client)
-
-        # Then, check for flat recipient fields from search results. Recipient reads
-        # those spellings itself, so there is nothing to translate here.
-        if any(key in self._data for key in Recipient._SEARCH_KEYS):
-            return Recipient._from_search_result(self._data, self._client)
-
-        # If no recipient data is available locally, trigger a fetch
-        self._ensure_details()
-        if "recipient" in self._data and isinstance(self._data["recipient"], dict):
-            return Recipient(self._data["recipient"], self._client)
-
-        return None
+        if "recipient" not in self.raw and any(key in self.raw for key in Recipient._SEARCH_KEYS):
+            return Recipient._from_search_result(self.raw, self._client_ref)
+        data = self._lazy_get("recipient")
+        return Recipient(data, self._client_ref) if isinstance(data, dict) else None
 
     def _load_agency_data(self, agency_type: str) -> dict[str, Any] | None:
         """Load agency data from either nested or flat structure.
@@ -579,56 +616,53 @@ class Award(LazyRecord):
             agency_type: Either "funding" or "awarding".
 
         Returns:
-            Optional[Dict[str, Any]]: Processed agency data dict, or None when
-            the award reports no agency record. Never returns a non-dict: the
-            IDV child-awards endpoint reuses the nested key for a bare agency
-            name string, which cannot be built into an agency.
+            Agency data from award detail, search columns, or an IDV child row.
 
         Raises:
             ValidationError: If agency_type is not "funding" or "awarding".
         """
         validate_agency_type(agency_type)
 
-        # Detail responses nest the agency under a snake_case key, while search
-        # results flatten it into Title Case columns that differ only by this
-        # prefix, so both key sets derive from agency_type.
         prefix = agency_type.capitalize()
         nested_key = f"{agency_type}_agency"
+        if nested_key in self.raw:
+            nested = self.raw[nested_key]
+            if isinstance(nested, dict):
+                return nested
+            if not isinstance(nested, str):
+                return None
+
         name_key = f"{prefix} Agency"
         code_key = f"{prefix} Agency Code"
         sub_name_key = f"{prefix} Sub Agency"
         sub_code_key = f"{prefix} Sub Agency Code"
-        flat_keys = [name_key, code_key, sub_name_key, sub_code_key]
+        if nested_key in self.raw or any(
+            key in self.raw for key in (name_key, code_key, sub_name_key, sub_code_key)
+        ):
+            slug_keys = (f"{agency_type}_agency_slug",)
+            if agency_type == "awarding":
+                slug_keys += ("agency_slug",)
+            subtier = {}
+            if sub_name_key in self.raw or sub_code_key in self.raw:
+                subtier = {"name": self.raw.get(sub_name_key), "code": self.raw.get(sub_code_key)}
+            # Copy only the columns the row has, so the Agency loads the rest.
+            data: dict[str, Any] = {"toptier_agency": {}, "subtier_agency": subtier}
+            for field, keys in (
+                ("name", (nested_key, name_key)),
+                ("code", (code_key,)),
+                ("slug", slug_keys),
+            ):
+                value = self._local_value(keys)
+                if value is not _MISSING:
+                    data["toptier_agency"][field] = value
+            # Beside a search row's agency column, the ID is the toptier agency's.
+            # An IDV child row's ID is its subtier's, and search reports
+            # funding_agency_id as null on every row, so neither is copied.
+            agency_id = self.raw.get(f"{agency_type}_agency_id")
+            if name_key in self.raw and agency_id is not None:
+                data["toptier_agency"]["agency_id"] = agency_id
+            return data
 
-        # Nested agency data, from full award details. Only a dict is an agency
-        # record; /idvs/awards/ puts a plain agency-name string under this same
-        # key, so accepting anything truthy would hand a str to the builders.
-        nested = self.raw.get(nested_key)
-        if isinstance(nested, dict) and nested:
-            return nested
-
-        # Then check for flat agency fields (from search results)
-        if any(key in self.raw for key in flat_keys):
-            return {
-                "toptier_agency": {
-                    "name": self.raw.get(name_key),
-                    "code": self.raw.get(code_key),  # Agency code
-                    "abbreviation": self.raw.get(code_key),
-                },
-                "subtier_agency": {
-                    "name": self.raw.get(sub_name_key),
-                    "code": self.raw.get(sub_code_key),  # Subtier code
-                    "abbreviation": self.raw.get(sub_code_key),
-                },
-                # spending_by_award results carry an awarding_agency_id but no
-                # funding equivalent.
-                "id": self.raw.get(f"{agency_type}_agency_id"),
-                "has_agency_page": False,  # Not available in search results
-                "office_agency_name": None,  # Not available in search results
-            }
-
-        # Finally try lazy loading. This cannot fetch past a key that is already
-        # present, so re-check the type rather than trusting the fetch.
         fetched = self._lazy_get(nested_key)
         return fetched if isinstance(fetched, dict) else None
 
@@ -646,16 +680,11 @@ class Award(LazyRecord):
         if not data:
             return None
 
-        # Merge the toptier fields (name, code, abbreviation, slug) up alongside
-        # the agency-level ones, which is the shape the Agency model expects.
-        agency_data = {
-            "agency_id": data.get("id"),
-            "has_agency_page": data.get("has_agency_page"),
-            "office_agency_name": data.get("office_agency_name"),
-            **data.get("toptier_agency", {}),
-        }
-
-        return Agency(agency_data, self._client)
+        # Copy only fields the payload has, so an absent one still lazy-loads.
+        # Agency flattens the toptier fields up beside the agency-level ones.
+        # The detail's `id` is the subtier's, so it goes to the SubTierAgency.
+        keys = ("has_agency_page", "office_agency_name", "toptier_agency")
+        return Agency({k: data[k] for k in keys if k in data}, self._client_ref)
 
     def _build_subtier_agency(self, agency_type: str) -> SubTierAgency | None:
         """Build the SubTierAgency for one side of the award.
@@ -676,15 +705,18 @@ class Award(LazyRecord):
         if not subtier_data:
             return None
 
-        # The office name lives at the agency level, but belongs to the subtier.
+        # The detail's `id` and office name live at the agency level, but
+        # belong to the subtier.
         subtier_data = subtier_data.copy()
+        if "id" in data:
+            subtier_data["agency_id"] = data["id"]
         office_name = data.get("office_agency_name")
         if office_name:
             subtier_data["office_agency_name"] = office_name
 
-        return SubTierAgency(subtier_data, self._client)
+        return SubTierAgency(subtier_data)
 
-    @cached_property
+    @_AwardCachedProperty
     def funding_agency(self) -> Agency | None:
         """Funding agency information.
 
@@ -693,7 +725,7 @@ class Award(LazyRecord):
         """
         return self._build_agency("funding")
 
-    @cached_property
+    @_AwardCachedProperty
     def awarding_agency(self) -> Agency | None:
         """Awarding agency information.
 
@@ -702,7 +734,7 @@ class Award(LazyRecord):
         """
         return self._build_agency("awarding")
 
-    @cached_property
+    @_AwardCachedProperty
     def funding_subtier_agency(self) -> SubTierAgency | None:
         """Funding subtier agency information.
 
@@ -711,7 +743,7 @@ class Award(LazyRecord):
         """
         return self._build_subtier_agency("funding")
 
-    @cached_property
+    @_AwardCachedProperty
     def awarding_subtier_agency(self) -> SubTierAgency | None:
         """Awarding subtier agency information.
 
@@ -857,6 +889,9 @@ class Award(LazyRecord):
         Returns:
             str: Formatted string showing award ID and recipient name.
         """
-        recipient_name = self.recipient.name if self.recipient else "?"
+        name = self._local_value(
+            (("recipient", "recipient_name"), ("recipient", "name"), "Recipient Name")
+        )
+        recipient_name = titlecase_name(name) if isinstance(name, str) and name else "?"
         award_id = self.award_identifier or self.generated_unique_award_id or "?"
-        return f"<Award {award_id} → {recipient_name}>"
+        return f"<Award {award_id} -> {recipient_name}>"

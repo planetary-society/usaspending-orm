@@ -34,8 +34,8 @@ detail-built twin:
 
 * An Indefinite Delivery Vehicle row reports ``"End Date": null`` and puts the
   figure in ``"Last Date to Order"``, a column with no detail-response
-  counterpart that this library does not read. A search-built IDV therefore has
-  no ``end_date`` while its detail-built twin does.
+  counterpart that this library does not read. A search-built IDV therefore
+  reads its ``end_date`` from the award detail, on first access.
   ``tests/fixtures/awards/search_results_idvs.json`` records exactly that shape.
 * Loan and direct-payment rows carry a ``"Base Obligation Date"`` where the
   detail response's ``period_of_performance.start_date`` is null, so the

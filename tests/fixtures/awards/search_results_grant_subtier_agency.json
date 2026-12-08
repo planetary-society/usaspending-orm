@@ -1,0 +1,103 @@
+{
+  "spending_level": "awards",
+  "limit": 1,
+  "results": [
+    {
+      "internal_id": 103702939,
+      "Award ID": "UM1NS118922",
+      "recipient_id": "1567efcf-bcdb-61b9-72f2-70cbed5fa626-C",
+      "Recipient Name": "REGENTS OF THE UNIVERSITY OF MICHIGAN",
+      "Recipient DUNS Number": null,
+      "Recipient UEI": "GNJ7BBP73WE9",
+      "Recipient Location": {
+        "location_country_code": "USA",
+        "country_name": "UNITED STATES",
+        "state_code": "MI",
+        "state_name": "Michigan",
+        "city_name": "ANN ARBOR",
+        "county_code": "161",
+        "county_name": "WASHTENAW",
+        "address_line1": "1109 GEDDES AVE STE 3300",
+        "address_line2": null,
+        "address_line3": null,
+        "congressional_code": "06",
+        "zip4": "1015",
+        "zip5": "48109",
+        "foreign_postal_code": null,
+        "foreign_province": null
+      },
+      "Awarding Agency": "Department of Health and Human Services",
+      "Awarding Agency Code": "075",
+      "Awarding Sub Agency": "National Institutes of Health",
+      "Awarding Sub Agency Code": "7529",
+      "Funding Agency": "Department of Health and Human Services",
+      "Funding Agency Code": "075",
+      "Funding Sub Agency": "National Institutes of Health",
+      "Funding Sub Agency Code": "7529",
+      "Place of Performance City Code": "MI*****",
+      "Place of Performance State Code": "MI",
+      "Place of Performance Country Code": "USA",
+      "Place of Performance Zip5": null,
+      "Description": "TRANSITION FROM ACUTE TO CHRONIC PAIN AFTER THORACIC SURGERY",
+      "Last Modified Date": "2025-07-03 18:59:11",
+      "Base Obligation Date": "2020-07-23",
+      "prime_award_recipient_id": null,
+      "generated_internal_id": "ASST_NON_UM1NS118922_075",
+      "def_codes": [
+        "Q"
+      ],
+      "COVID-19 Obligations": 0,
+      "COVID-19 Outlays": 0,
+      "Infrastructure Obligations": 0,
+      "Infrastructure Outlays": 0,
+      "Primary Place of Performance": {
+        "location_country_code": "USA",
+        "country_name": "UNITED STATES",
+        "state_code": "MI",
+        "state_name": "Michigan",
+        "city_name": null,
+        "county_code": null,
+        "county_name": null,
+        "congressional_code": "90",
+        "zip4": null,
+        "zip5": null
+      },
+      "Start Date": "2020-09-30",
+      "End Date": "2026-07-31",
+      "Award Amount": 11040608.0,
+      "Total Outlays": 10217741.23,
+      "Award Type": "COOPERATIVE AGREEMENT (B)",
+      "SAI Number": "SAI UNAVAILABLE",
+      "CFDA Number": "93.310",
+      "Assistance Listings": [
+        {
+          "cfda_number": "93.279",
+          "cfda_program_title": "DRUG ABUSE AND ADDICTION RESEARCH PROGRAMS"
+        },
+        {
+          "cfda_number": "93.310",
+          "cfda_program_title": "TRANS-NIH RESEARCH SUPPORT"
+        },
+        {
+          "cfda_number": "93.853",
+          "cfda_program_title": "EXTRAMURAL RESEARCH PROGRAMS IN THE NEUROSCIENCES AND NEUROLOGICAL DISORDERS"
+        }
+      ],
+      "primary_assistance_listing": {
+        "cfda_number": "93.310",
+        "cfda_program_title": "TRANS-NIH RESEARCH SUPPORT"
+      },
+      "awarding_agency_id": 806,
+      "agency_slug": "department-of-health-and-human-services"
+    }
+  ],
+  "page_metadata": {
+    "page": 1,
+    "hasNext": false,
+    "last_record_unique_id": null,
+    "last_record_sort_value": "None"
+  },
+  "messages": [
+    "For searches, time period start and end dates are currently limited to an earliest date of 2007-10-01.  For data going back to 2000-10-01, use either the Custom Award Download feature on the website or one of our download or bulk_download API endpoints as listed on https://api.usaspending.gov/docs/endpoints. "
+  ]
+}
