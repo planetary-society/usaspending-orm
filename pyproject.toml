@@ -1,6 +1,6 @@
 [project]
 name = "usaspending-orm"
-version = "0.10.1"
+version = "0.11.0"
 description = "ORM-style Python interface to the USAspending.gov API with fluent query builders and navigable models for federal awards, recipients, agencies, and spending"
 authors = [
     {name = "Casey Dreier", email = "casey.dreier@planetary.org"}

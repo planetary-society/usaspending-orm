@@ -6,15 +6,64 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-08
+
+Makes lazy loading work the same way across awards, recipients, and agencies,
+so partial search data completes itself from the right record, and gives
+agency IDs a single meaning.
+
+**Breaking changes**
+
+- `Agency.agency_id` (and `Agency.id`) is now always the toptier agency's ID,
+  the value `client.agencies.find_by_toptier_code()` reports. Agencies built
+  from award detail, funding rows, and award account rows used to report the
+  award's subtier agency ID instead, for example the National Institutes of
+  Health rather than the Department of Health and Human Services. That ID is
+  now `SubTierAgency.agency_id` (such as `award.awarding_subtier_agency.agency_id`),
+  and remains on `Funding.funding_agency_id` and `.raw`. Reading the toptier ID
+  on these agencies costs one agency request, shared with fields such as
+  `abbreviation`. On IDV child rows, which carry no agency code,
+  `awarding_agency.agency_id` is now `None`.
+
+### Added
+
+- `SubTierAgency.agency_id`.
+- `Recipient` accepts a `year` argument. A recipient fetched with
+  `client.recipients.find_by_recipient_id(..., year=...)` passes that year to
+  `parent` and `parents`, so their totals cover the same year.
+
 ### Changed
 
 - Award detail loads once per instance. Contract PIIDs, assistance identifiers,
   and fields supplied by IDV child rows can be read locally. Embedded award
   relationships reflect loaded detail and can be read after the client closes.
+- A field an award search row omits or reports as null loads the award detail
+  on first read, once per award, including a null `Recipient UEI`. Search-row
+  period and place of performance fill missing fields, such as
+  `potential_end_date`, from the same load.
+- Recipients and agencies built from another response keep the values that
+  response reported, nulls included, and load only the fields it lacks.
+  Records fetched with `find_by_generated_id()`, `find_by_recipient_id()`, or
+  `find_by_toptier_code()` are complete and make no further request for their
+  own fields.
 - Loan `award_amount` reports face value. Loan CFDA numbers and procurement
   classifications also resolve from nested detail fields. Projected Treasury
   codes no longer appear as agency abbreviations. `Agency.has_agency_page`
   returns `None` when page availability is unknown.
+- `repr()` of awards, recipients, and agencies uses local data and never sends
+  a request.
+- Expected conditions, such as a recipient without an ID or an agency without
+  a code, log at DEBUG rather than ERROR.
+- `AgenciesSearch` documents that each autocomplete match embeds all of its
+  sub-agencies and offices, so broad department names return large responses.
+
+### Fixed
+
+- A plain `reattach()` now rebuilds every cached relationship with the new
+  client. Recipient `parent`/`parents` and SubAward `recipient`/`parent_award`
+  previously kept the old client.
+
+### Documentation
 
 - Award-type docstrings and the award search guide now list the F001 through
   F010 assistance codes alongside the two-digit codes, and warn that agencies
