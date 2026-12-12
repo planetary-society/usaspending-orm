@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -275,6 +276,8 @@ class Recipient(LazyRecord):
         """
         return self.business_types
 
+    _award_location: Callable[[], Location | None] | None = None
+
     @cached_property
     def location(self) -> Location | None:
         """Recipient location.
@@ -282,6 +285,8 @@ class Recipient(LazyRecord):
         Returns:
             Optional[Location]: The Location object, or None.
         """
+        if self._award_location is not None:
+            return self._award_location()
         data = self._lazy_get("location", "Recipient Location")
         return Location(data) if data else None
 

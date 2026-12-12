@@ -18,6 +18,19 @@ are identical.
 
 ## Result windows and limits
 
+**Award search can stop early at 10,000 rows.** The ORM stops iterating when
+USAspending reports `hasNext=false`. On December 11, 2026, a live search for
+FY 2025 contracts returned that flag on page 100 with 100 rows per page,
+even though page 101 returned another 100 rows. Raising or disabling the
+ORM's `default_result_limit` (10,000 by default) cannot prevent this
+[upstream pagination issue](https://github.com/fedspendingtransparency/usaspending-api/issues/4793).
+
+For large award searches, compare the number of rows retrieved with
+`query.count()`. If you need the full result set, use a
+[server-side download](../guides/spending-and-downloads.md) after checking
+that the export supports your filters, or split the search into smaller,
+nonoverlapping groups.
+
 Global transaction search exposes at most the first 50,000 matching rows.
 Iteration past that window raises `APIError`. Library `.limit()` and
 `default_result_limit` settings may impose smaller bounds.

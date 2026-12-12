@@ -40,7 +40,7 @@ class ResponseBuilder:
                 "page": page,
                 "hasNext": has_next,
                 # the following values would vary based on actual data
-                "last_record_unique_id": 131519463,
+                "last_record_unique_id": 131519463 + page,
                 "last_record_sort_value": "NNX17CD03C",
                 **(metadata or {}),
             },

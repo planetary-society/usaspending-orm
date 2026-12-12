@@ -4,7 +4,8 @@ This page maps public library workflows to the canonical USAspending API
 contracts. It intentionally lists the supported subset rather than mirroring
 USAspending's complete endpoint catalog.
 
-Last reviewed against the upstream contracts: **November 3, 2026**.
+Last reviewed on **December 11, 2026** against
+[upstream revision `996b1f1d3`](https://github.com/fedspendingtransparency/usaspending-api/commit/996b1f1d3).
 
 ## Search and detail operations
 
@@ -61,6 +62,19 @@ Last reviewed against the upstream contracts: **November 3, 2026**.
 | `DownloadJob.refresh_status()` and `client.downloads.status(...)` | `GET /api/v2/download/status/`                                | Polls an asynchronous export job.                                                                                                                                             |
 
 ## Reviewed upstream behavior
+
+The [November 3 to December 11, 2026 changes](https://github.com/fedspendingtransparency/usaspending-api/compare/7262f51bb5...996b1f1d3)
+required no changes to the supported workflows.
+
+- The only contract edit covered Smart Assist filter search. Location lookup
+  changes left the district fields in award search and detail responses unchanged.
+- The download service simplified nonproduction bulk download paths.
+  The wrapper already uses the server-provided `file_url`.
+- Corrections to procurement record deletion can change historical transaction
+  counts and totals.
+
+The review also confirmed an existing [award pagination issue](limitations.md#result-windows-and-limits)
+in the live API.
 
 The August 3 to November 3, 2026 review also covered these server changes. They
 require no wrapper code:

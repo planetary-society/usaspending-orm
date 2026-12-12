@@ -112,7 +112,7 @@ class SubAward(ClientAwareModel):
         """
         pop_data = self.get_value("Sub-Award Primary Place of Performance")
         if pop_data:
-            return Location(pop_data)
+            return Location._from_report(pop_data)
         else:
             return None
 
@@ -135,7 +135,7 @@ class SubAward(ClientAwareModel):
         # Add location if available to avoid separate API call
         if isinstance(self.get_value(["Sub-Recipient Location"]), dict):
             location_data = self.get_value("Sub-Recipient Location")
-            recipient_location = Location(location_data) if location_data else None
+            recipient_location = Location._from_report(location_data) if location_data else None
             recipient.location = recipient_location
 
         return recipient

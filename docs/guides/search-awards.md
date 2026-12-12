@@ -126,6 +126,27 @@ with USASpendingClient() as client:
     )
 ```
 
+Filtering by `district_current` selects awards under current boundaries.
+The locations in the search response still carry the originally reported
+districts. Read the explicit properties to compare the two assignments.
+
+```python
+with USASpendingClient() as client:
+    award = client.awards.search().contracts().award_ids("W91QF018P0056").first()
+    if award:
+        recipient = award.recipient
+        for location in (award.place_of_performance, recipient.location if recipient else None):
+            if location:
+                print(location.district_original, location.district_current)
+```
+
+For this contract, both locations reported `CA-27` in search and `CA-28` in
+detail when checked in December 2026. Use `congressional_code_original` and
+`congressional_code_current` for just the codes, such as `"27"` and `"28"`.
+Missing codes return `None`. Reading a current district can load one detail
+response per award, shared by both locations. See
+[district loading](related-data.md#congressional-districts) for direct lookups.
+
 Use `.place_of_performance_scope("domestic")` or `("foreign")` when the
 question is domestic versus overseas work rather than a specific place. Foreign
 performance has no state or district, so scope is the only way to select it.

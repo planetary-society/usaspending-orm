@@ -122,7 +122,8 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from ..exceptions import ValidationError
+from ..config import config
+from ..exceptions import APIError, ValidationError
 from ..logging_config import USASpendingLogger, log_query_execution
 from ..models import Award
 from ..models.award_factory import create_award, model_for_name
@@ -173,6 +174,76 @@ class AwardsSearch(SearchQueryBuilder["Award"]):
             str: The endpoint path '/search/spending_by_award/'.
         """
         return "/search/spending_by_award/"
+
+    def _find_original_locations(
+        self, generated_id: str, identifier: str, type_code: str
+    ) -> dict[str, Any]:
+        """Find both search locations for a detail-only award.
+
+        Display IDs can repeat across agencies and parent awards. The ordinary
+        query iterator stops silently at the configured limit, which would
+        turn an incomplete search into a cached negative result here.
+
+        Args:
+            generated_id: The award's generated unique ID, matched exactly.
+            identifier: The award's display ID (PIID, FAIN or URI) to search by.
+            type_code: The award's type code, which the search requires.
+
+        Returns:
+            dict[str, Any]: The matching row's ``Recipient Location`` and
+            ``Primary Place of Performance``, or an empty dict when an
+            exhausted search holds no such award.
+
+        Raises:
+            APIError: If a page is malformed, its cursor cannot continue the
+                search, or ``default_result_limit`` ends the search first.
+        """
+        query = self.award_type_codes(type_code).award_ids(identifier)
+        remaining = config.default_result_limit
+        keys = tuple(Award._LOCATION_PATHS)
+        payload = query._build_payload(page=1)
+        payload["fields"] = ["Award ID", *keys]
+        cursors: set[int | str] = set()
+        while True:
+            if remaining is not None:
+                payload["limit"] = min(payload["limit"], remaining)
+            response = self._client._make_request("POST", self._endpoint, json=payload)
+            rows = response.get("results")
+            metadata = response.get("page_metadata")
+            if (
+                not isinstance(rows, list)
+                or not isinstance(metadata, dict)
+                or not isinstance(metadata.get("hasNext"), bool)
+            ):
+                raise APIError("Invalid award search page while resolving original districts")
+            for row in rows[:remaining]:
+                if not isinstance(row, dict) or not row.get("generated_internal_id"):
+                    raise APIError("Missing generated award ID in original district search")
+                if row["generated_internal_id"] == generated_id:
+                    return {key: row.get(key) for key in keys}
+            if remaining is not None:
+                remaining -= len(rows)
+                if remaining < 0 or (remaining == 0 and metadata["hasNext"]):
+                    raise APIError("Original district search exceeded default_result_limit")
+            if not metadata["hasNext"]:
+                return {}
+            cursor = metadata.get("last_record_unique_id")
+            sort_value = metadata.get("last_record_sort_value")
+            # The same endpoint reports this ID as a string for subaward rows.
+            if (
+                not rows
+                or not isinstance(cursor, (int, str))
+                or cursor in cursors
+                or sort_value is None
+            ):
+                raise APIError("Invalid pagination cursor in original district search")
+            cursors.add(cursor)
+            payload = {
+                **payload,
+                "page": payload["page"] + 1,
+                "last_record_unique_id": cursor,
+                "last_record_sort_value": sort_value,
+            }
 
     def _build_payload(self, page: int) -> dict[str, Any]:
         """

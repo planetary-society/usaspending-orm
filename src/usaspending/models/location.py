@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from titlecase import titlecase
 
 from ..utils.textcase import titlecase_name
-from .base_model import PartialModel
+from .base_model import PartialModel, _Fill
 
 
 class Location(PartialModel):
@@ -12,6 +15,76 @@ class Location(PartialModel):
     A place of performance built from an award search result lacks the address
     lines and foreign fields; it reads those from the award detail.
     """
+
+    _reported: Location | None = None
+    _resolve_district: Callable[[bool], dict[str, Any] | None] | None = None
+
+    @classmethod
+    def _from_report(
+        cls,
+        data: dict[str, Any],
+        resolve_district: Callable[[bool], dict[str, Any] | None] | None = None,
+        fill: _Fill | None = None,
+    ) -> Location:
+        """Bind an award location, or an original-only transaction/subaward search row.
+
+        Args:
+            data: The location payload as its source reported it.
+            resolve_district: Returns the award's current (True) or original
+                (False) location payload. None for a source that reports the
+                original district only.
+            fill: Returns the complete payload. None when ``data`` is complete.
+
+        Returns:
+            Location: A location that keeps its reported district.
+        """
+        location = cls(data, fill)
+        # PartialModel may replace its data with a merged address. Keep the
+        # reported district in a view that never fills, independent of that
+        # merge and of recipient profiles.
+        location._reported = cls(data)
+        # TODO: An award-bound location cannot be pickled, because the resolver
+        # is a partial bound to the owning Award, whose client weakref is not
+        # picklable. Decide what a detached Location reports for its districts
+        # (for example snapshot both payloads in __getstate__ and drop the
+        # resolver; dropping it alone would relabel a detail-built location's
+        # current district as original), then add a pickle round-trip test.
+        location._resolve_district = resolve_district
+        return location
+
+    def _district_pair(self, *, current: bool) -> tuple[str | None, str | None]:
+        """Read state and district together from one version of the location.
+
+        Args:
+            current: True for current boundaries, False for the original report.
+
+        Returns:
+            tuple[Optional[str], Optional[str]]: The state code and district
+            code, each None when that version does not report it.
+        """
+        if self._resolve_district is not None:
+            data = self._resolve_district(current)
+        else:
+            data = None if current or self._reported is None else self._reported.raw
+        if not data:
+            return None, None
+        return data.get("state_code"), data.get("congressional_code")
+
+    @staticmethod
+    def _format_district(state: str | None, code: str | None) -> str | None:
+        """Join a state and district code.
+
+        Args:
+            state: The state code, if reported.
+            code: The district code, if reported.
+
+        Returns:
+            Optional[str]: 'State-District', the bare code without a state, or
+            None without a code.
+        """
+        if not code:
+            return None
+        return f"{state}-{code}" if state else code
 
     # simple direct fields --------------------------------------------------
     @property
@@ -118,12 +191,52 @@ class Location(PartialModel):
 
     @property
     def congressional_code(self) -> str | None:
-        """Congressional district code.
+        """District as reported by this location's source (search original or award detail current).
 
         Returns:
             Optional[str]: The congressional district code, or None.
         """
+        if self._reported is not None:
+            return self._reported.congressional_code
         return self.get_value(["congressional_code", "district"])
+
+    @property
+    def congressional_code_original(self) -> str | None:
+        """Originally reported district code. A direct award lookup may search for it.
+
+        Returns:
+            Optional[str]: The original district code, or None when unavailable.
+        """
+        return self._district_pair(current=False)[1]
+
+    @property
+    def congressional_code_current(self) -> str | None:
+        """District code under current boundaries, loaded from award detail if needed.
+
+        Returns:
+            Optional[str]: The current district code, or None when unavailable.
+        """
+        return self._district_pair(current=True)[1]
+
+    @property
+    def district_original(self) -> str | None:
+        """Original district with its reported state.
+
+        Returns:
+            Optional[str]: String formatted as 'State-District' (e.g., 'CA-27'),
+            the bare code without a state, or None if the code is unavailable.
+        """
+        return self._format_district(*self._district_pair(current=False))
+
+    @property
+    def district_current(self) -> str | None:
+        """Current district with its reported state.
+
+        Returns:
+            Optional[str]: String formatted as 'State-District' (e.g., 'CA-28'),
+            the bare code without a state, or None if the code is unavailable.
+        """
+        return self._format_district(*self._district_pair(current=True))
 
     @property
     def foreign_province(self) -> str | None:
@@ -175,14 +288,16 @@ class Location(PartialModel):
     # convenience -----------------------------------------------------------
     @property
     def district(self) -> str | None:
-        """Formatted district string (State-District).
+        """Formatted district as reported by this location's source.
 
         Returns:
             Optional[str]: String formatted as 'State-District' (e.g., 'CA-12'),
             or None when the record has neither part.
         """
-        pieces = [p for p in (self.state_code, self.congressional_code) if p]
-        return "-".join(pieces) or None
+        if self._reported is not None:
+            return self._reported.district
+        state = self.state_code
+        return self._format_district(state, self.congressional_code) or state or None
 
     @property
     def formatted_address(self) -> str | None:

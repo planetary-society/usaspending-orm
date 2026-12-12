@@ -26,6 +26,9 @@ class AwardResource(BaseResource):
         """Retrieve a single award by the system's internally generated
         award entry ID (e.g. "CONT_AWD_80GSFC18C0008_8000_-NONE-_-NONE-")
 
+        Detail supplies current districts. Reading an original district can
+        issue a paginated search shared by both award locations.
+
         Args:
             generated_award_id: Unique award identifier
 

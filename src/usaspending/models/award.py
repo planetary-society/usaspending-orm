@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from functools import cached_property
+from functools import cached_property, partial
 from threading import RLock
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -14,8 +14,8 @@ from ..utils.numbers import to_decimal, to_int
 from ..utils.textcase import TextFormatter, titlecase_name
 from ..utils.validations import validate_agency_type
 from .agency import Agency
-from .award_identifier import parse_award_identifier
-from .award_types import DOWNLOAD_TYPES
+from .award_identifier import _PLACEHOLDER, parse_award_identifier
+from .award_types import DOWNLOAD_TYPES, is_valid_award_type
 from .download import AwardType, FileFormat
 from .lazy_record import _MISSING, LazyRecord
 from .location import Location
@@ -125,6 +125,7 @@ class Award(LazyRecord):
         )
         super().__init__(raw, client)
         self._detail_lock = RLock()
+        self._original_locations: dict[str, Any] | None = None
 
     def __getstate__(self) -> dict[str, Any]:
         """Return copyable state without the per-instance detail lock.
@@ -580,6 +581,89 @@ class Award(LazyRecord):
         data = self._lazy_get("period_of_performance")
         return PeriodOfPerformance(data) if isinstance(data, dict) else None
 
+    # Each location's award search column and its path in the award detail.
+    _LOCATION_PATHS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "Recipient Location": ("recipient", "location"),
+        "Primary Place of Performance": ("place_of_performance",),
+    }
+
+    def _find_original_locations(self) -> dict[str, Any]:
+        """Retrieve search-only districts without merging search fields into detail.
+
+        Returns:
+            dict[str, Any]: The award's search locations keyed by search column,
+            or an empty dict when the award cannot be searched for or the
+            search holds no such award.
+
+        Raises:
+            APIError: If the search ends before a match or exhaustion.
+        """
+        from ..queries.awards_search import AwardsSearch
+
+        generated_id = self.generated_unique_award_id
+        if not generated_id:
+            return {}
+        # A partial award may not hold its type yet; an empty result is cached.
+        type_code = self.type
+        if not is_valid_award_type(type_code):
+            return {}
+        # Some display identifiers themselves contain underscores and cannot
+        # be unambiguously parsed out of the generated ID.
+        if generated_id.startswith("CONT_"):
+            field = "piid"
+        elif generated_id.startswith("ASST_AGG_"):
+            field = "uri"
+        else:
+            field = "fain"
+        identifier = self.award_identifier or self.raw.get(field)
+        if not isinstance(identifier, str) or not identifier.strip() or identifier == _PLACEHOLDER:
+            return {}
+        return AwardsSearch(self._client)._find_original_locations(
+            generated_id, identifier, type_code
+        )
+
+    def _district_location(self, search_key: str, current: bool) -> dict[str, Any] | None:
+        """Resolve a district from its own endpoint, even after a relationship is rebuilt.
+
+        Args:
+            search_key: The search column naming the location, either
+                ``"Recipient Location"`` or ``"Primary Place of Performance"``.
+            current: True for the award detail's current district, False for
+                the originally reported district from award search.
+
+        Returns:
+            Optional[dict[str, Any]]: The location payload from that source,
+            or None when it reports no such location.
+        """
+        with self._detail_lock:
+            if current:
+                path = self._LOCATION_PATHS[search_key]
+                if path[0] not in self.raw and self.generated_unique_award_id:
+                    self._ensure_details()
+                data = self._local_value((path,))
+            elif search_key in self.raw:
+                # Detail loading preserves these flat search keys, including nulls.
+                data = self.raw[search_key]
+            else:
+                if self._original_locations is None:
+                    self._original_locations = self._find_original_locations()
+                data = self._original_locations.get(search_key)
+            return data if isinstance(data, dict) else None
+
+    def _recipient_location(self, search: bool) -> Location | None:
+        """Keep the award's location independent of any later recipient profile load.
+
+        Args:
+            search: Whether the recipient was built from award search columns.
+
+        Returns:
+            Optional[Location]: The recipient location this award reports, or None.
+        """
+        key = "Recipient Location"
+        resolve = partial(self._district_location, key)
+        data = self.raw[key] if search and key in self.raw else resolve(True)
+        return Location._from_report(data, resolve) if isinstance(data, dict) and data else None
+
     @_AwardCachedProperty
     def place_of_performance(self) -> Location | None:
         """Award place of performance location.
@@ -595,7 +679,11 @@ class Award(LazyRecord):
         if all(v is None for v in data.values()):
             return None
 
-        return Location(data, self._detail_fill("place_of_performance"))
+        return Location._from_report(
+            data,
+            partial(self._district_location, "Primary Place of Performance"),
+            self._detail_fill("place_of_performance"),
+        )
 
     @_AwardCachedProperty
     def recipient(self) -> Recipient | None:
@@ -604,10 +692,18 @@ class Award(LazyRecord):
         Returns:
             Optional[Recipient]: Recipient object with award recipient details, or None.
         """
-        if "recipient" not in self.raw and any(key in self.raw for key in Recipient._SEARCH_KEYS):
-            return Recipient._from_search_result(self.raw, self._client_ref)
-        data = self._lazy_get("recipient")
-        return Recipient(data, self._client_ref) if isinstance(data, dict) else None
+        search = "recipient" not in self.raw and any(
+            key in self.raw for key in Recipient._SEARCH_KEYS
+        )
+        if search:
+            recipient = Recipient._from_search_result(self.raw, self._client_ref)
+        else:
+            data = self._lazy_get("recipient")
+            if not isinstance(data, dict):
+                return None
+            recipient = Recipient(data, self._client_ref)
+        recipient._award_location = partial(self._recipient_location, search)
+        return recipient
 
     def _load_agency_data(self, agency_type: str) -> dict[str, Any] | None:
         """Load agency data from either nested or flat structure.

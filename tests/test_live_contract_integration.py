@@ -127,6 +127,33 @@ class TestLiveAwardContracts:
 class TestLiveRelatedModelContracts:
     """Standalone and award-related models remain usable without value pins."""
 
+    @pytest.mark.parametrize("fixture", ["districts", "grant_subtier_agency"])
+    def test_districts_follow_the_two_sources(self, client, load_fixture, fixture):
+        anchor = load_fixture(f"awards/{fixture}.json")
+        generated_id = anchor.get("detail", anchor)["generated_unique_award_id"]
+        direct = client.awards.find_by_generated_id(generated_id)
+        query = (
+            client.awards.search().award_type_codes(direct.type).award_ids(direct.award_identifier)
+        )
+        award = next(row for row in query if row.generated_unique_award_id == generated_id)
+        for search_loc, detail_loc, original, current in (
+            (
+                award.place_of_performance,
+                direct.place_of_performance,
+                award.raw["Primary Place of Performance"],
+                direct.raw["place_of_performance"],
+            ),
+            (
+                award.recipient.location,
+                direct.recipient.location,
+                award.raw["Recipient Location"],
+                direct.raw["recipient"]["location"],
+            ),
+        ):
+            for location in (search_loc, detail_loc):
+                assert location.congressional_code_original == original["congressional_code"]
+                assert location.congressional_code_current == current["congressional_code"]
+
     def test_recipient_aggregates_map_the_response(self, recipient):
         assert_response_backed_model(recipient)
         before = set(recipient.raw)

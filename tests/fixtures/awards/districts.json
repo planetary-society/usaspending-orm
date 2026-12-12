@@ -1,0 +1,34 @@
+{
+  "search": {
+    "generated_internal_id": "CONT_AWD_W91QF018P0056_9700_-NONE-_-NONE-",
+    "Award ID": "W91QF018P0056",
+    "Recipient Location": {
+      "state_code": "CA",
+      "city_name": "CLAREMONT",
+      "congressional_code": "27"
+    },
+    "Primary Place of Performance": {
+      "state_code": "CA",
+      "city_name": "CLAREMONT",
+      "congressional_code": "27"
+    }
+  },
+  "detail": {
+    "generated_unique_award_id": "CONT_AWD_W91QF018P0056_9700_-NONE-_-NONE-",
+    "type": "B",
+    "piid": "W91QF018P0056",
+    "recipient": {
+      "location": {
+        "state_code": "CA",
+        "city_name": "CLAREMONT",
+        "congressional_code": "28"
+      }
+    },
+    "place_of_performance": {
+      "state_code": "CA",
+      "city_name": "CLAREMONT",
+      "congressional_code": "28",
+      "address_line1": null
+    }
+  }
+}

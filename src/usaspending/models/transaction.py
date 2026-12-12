@@ -559,7 +559,7 @@ class Transaction(BaseModel):
             Optional[Location]: The location, or None when absent.
         """
         data = self.get_value(key)
-        return Location(data) if isinstance(data, dict) else None
+        return Location._from_report(data) if isinstance(data, dict) else None
 
     @cached_property
     def recipient_location(self) -> Location | None:

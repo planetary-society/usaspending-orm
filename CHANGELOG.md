@@ -6,6 +6,28 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Location.district_original` and `district_current` report congressional
+  districts under the original and current boundaries. Use
+  `congressional_code_original` and `congressional_code_current` for bare codes.
+  Award search results share one detail load for both current districts.
+  Transaction and subaward searches report original districts only.
+
+### Changed
+
+- Awards retrieved by `find_by_generated_id()` can make a paginated award
+  search when an original district is first requested. Both locations share
+  that search. `fetch_all_details()` remains limited to award detail.
+- Saved award locations keep their reported district when loading missing
+  address fields or recipient profile totals.
+
+### Documentation
+
+- Reviewed USAspending API changes through December 11, 2026. No wrapper
+  changes were required. Documented an existing [award pagination issue](https://github.com/fedspendingtransparency/usaspending-api/issues/4793)
+  that can stop iteration at 10,000 rows even when more awards match.
+
 ## [0.11.0] - 2026-12-08
 
 Makes lazy loading work the same way across awards, recipients, and agencies,

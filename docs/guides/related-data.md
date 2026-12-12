@@ -75,6 +75,39 @@ the fields it lacked. A loan's
 `award_amount` is its face value; `total_obligation` measures its obligation.
 An agency's `has_agency_page` is `None` when page availability is unknown.
 
+## Congressional districts
+
+Both `award.place_of_performance` and `award.recipient.location` expose
+`district_original` and `district_current`. Each combines the state and
+district code from the same response. Without a state you get the code alone.
+Without a code you get `None`, even if the other assignment is available.
+The unqualified `district` and `congressional_code` reflect the source that
+created that location. A saved search location keeps its original district
+when an address loads, while a fresh location built from detail reports the
+current district.
+
+| Starting point | Original district | Current district |
+|---|---|---|
+| Award search or `find_by_award_id()` | Local | Loads award detail once |
+| `find_by_generated_id()` | Searches for the award on first access | Local |
+| Global transaction or subaward search | Local | Unavailable |
+
+A direct lookup is complete for fields in the detail response. To recover
+the original districts, the client searches by award type and display ID
+and checks the full generated ID across pages. Both locations share the
+result. An exhausted search without a match returns `None`. If
+`default_result_limit` stops the search before a match or exhaustion, the
+client raises `APIError`. Failed requests can be retried.
+
+`fetch_all_details()` loads only the detail response. For offline use, read
+an original district on a directly retrieved award before closing the client.
+Each award in a loop can require its own search or detail request.
+
+The standalone recipient profile does not identify the district boundaries.
+Its unqualified properties remain available, and both explicit versions
+return `None`. An award recipient's location stays tied to that award even
+after reading recipient profile totals.
+
 ## Avoid accidental N+1 requests
 
 Reading a lazy property for every row can turn one search into many detail
